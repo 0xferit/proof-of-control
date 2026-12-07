@@ -87,6 +87,15 @@ export function siteFiles(directory) {
     });
 }
 
+/**
+ * The `_headers` rules of a built site.
+ *
+ * @param {string} siteDirectory
+ */
+export function builtHeaderRules(siteDirectory) {
+  return readFileSync(join(siteDirectory, BUILT_HEADERS_FILE), "utf8");
+}
+
 /** @param {SiteFile[]} files */
 export function manifestOf(files) {
   return Object.fromEntries(files.map(({ path, hash, size }) => [path, { hash, size }]));
@@ -227,7 +236,8 @@ export async function scriptExists(api) {
   }
 }
 
-async function builtSiteDirectory() {
+/** The directory `vite build` writes the site to. */
+export async function builtSiteDirectory() {
   const config = await resolveConfig({ root: ROOT, logLevel: "silent" }, "build");
   return resolve(config.root, config.build.outDir);
 }
@@ -250,7 +260,7 @@ export async function deploy({
 }) {
   const api = cloudflareApi(token, accountId, fetchUrl);
   const files = siteFiles(siteDirectory);
-  const headerRules = readFileSync(join(siteDirectory, BUILT_HEADERS_FILE), "utf8");
+  const headerRules = builtHeaderRules(siteDirectory);
   const { bundle, mailboxClassName } = await buildRelayWorker();
   const firstUpload = !(await scriptExists(api));
   const assetsJwt = await uploadAssets(api, files);
