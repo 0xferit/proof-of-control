@@ -20,5 +20,6 @@
     "noImplicitReturns": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "scripts", "*.config.ts"]
+  "include": ["src", "test", "scripts", "*.config.ts"],
+  "exclude": ["src/worker/index.ts", "src/worker/durable.ts"]
 }

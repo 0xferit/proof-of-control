@@ -10,16 +10,20 @@ import {
   fromHex,
   HEX_PREFIX,
   HEX_RADIX,
+  isExpired,
   messageToSign,
   type NoticeReason,
+  nowSeconds,
   type Plaintext,
   PROOF_NAMESPACE,
   parseAddress,
   SIGNATURE_BYTES,
   sealAnswer,
+  toHex,
   toPrefixedHex,
   verifyAnswer,
 } from "../protocol";
+import { postAnswer } from "../relay/client";
 import {
   detectInAppBrowser,
   discoverWallets,
@@ -30,7 +34,7 @@ import {
 import { copy } from "./copy";
 import { addressBlock, button, copyButton, el, showPage } from "./dom";
 import { encodeQr, qrSvg } from "./qr";
-import { formatWhen, nowSeconds, siteOfPage } from "./requester";
+import { formatWhen, siteOfPage } from "./requester";
 import { ROUTES, withFragment } from "./routes";
 
 const COINBASE_RDNS = "com.coinbase.wallet";
@@ -357,10 +361,45 @@ function letKnowButton(session: Session, reason: NoticeReason): HTMLButtonElemen
 async function deliver(session: Session, plaintext: Plaintext): Promise<void> {
   const { challenge } = session;
   const sealed = await sealAnswer(challenge, plaintext);
-  const code = encodeLink({ type: "answer", requestId: challenge.requestId, envelope: sealed });
-  const answerLink = `${session.site.origin}${withFragment(ROUTES.answer, code)}`;
+  const sent = await postAnswer(toHex(challenge.requestId), sealed);
   const disconnected = await revokeBestEffort(session);
-  showHandoff(session, answerLink, plaintext.kind === "notice", disconnected);
+  if (!sent.ok) {
+    const code = encodeLink({ type: "answer", requestId: challenge.requestId, envelope: sealed });
+    const answerLink = `${session.site.origin}${withFragment(ROUTES.answer, code)}`;
+    showHandoff(session, answerLink, plaintext.kind === "notice", disconnected);
+  } else if (plaintext.kind === "proof" && isExpired(challenge, sent.value.receivedAt)) {
+    showProblem(session, copy.sign.lateDelivery, "other");
+  } else {
+    showDone(session, plaintext, disconnected);
+  }
+}
+
+function closingNotes(disconnected: boolean): HTMLElement[] {
+  return [
+    el(
+      "p",
+      { class: "hint" },
+      disconnected ? copy.sign.disconnected : copy.sign.disconnectManually,
+    ),
+    el("p", { class: "hint" }, copy.sign.scamWarning),
+  ];
+}
+
+function showDone(session: Session, plaintext: Plaintext, disconnected: boolean): void {
+  const { challenge } = session;
+  showPage(
+    session.root,
+    el("h1", { "data-testid": "done" }, copy.sign.doneTitle(challenge.name)),
+    plaintext.kind === "proof"
+      ? el(
+          "div",
+          {},
+          el("p", {}, copy.sign.doneProof(challenge.name)),
+          addressBlock(plaintext.address),
+        )
+      : el("p", {}, copy.sign.doneNote(challenge.name)),
+    ...closingNotes(disconnected),
+  );
 }
 
 async function revokeBestEffort(session: Session): Promise<boolean> {
@@ -397,11 +436,6 @@ function showHandoff(
       copyButton(copy.sign.copyAnswer, answerLink),
     ),
     el("p", { class: "answer-link", "data-testid": "answer-link" }, answerLink),
-    el(
-      "p",
-      { class: "hint" },
-      disconnected ? copy.sign.disconnected : copy.sign.disconnectManually,
-    ),
-    el("p", { class: "hint" }, copy.sign.scamWarning),
+    ...closingNotes(disconnected),
   );
 }

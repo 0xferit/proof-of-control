@@ -17,11 +17,13 @@ import {
   MILLISECONDS_PER_SECOND,
   messageToSign,
   NAME_MAX_CHARS,
+  nowSeconds,
   openAnswer,
   parseAddress,
   REASON_MAX_CHARS,
   REQUEST_ID_BYTES,
   REQUEST_ID_HEX_CHARS,
+  readToken,
   type Site,
   toHex,
   type Verdict,
@@ -29,6 +31,7 @@ import {
 } from "../protocol";
 import { copy } from "./copy";
 import { addressBlock, button, checkIcon, copyButton, el, field, showPage } from "./dom";
+import { watchMailbox } from "./mailbox-watch";
 import { encodeQr, qrSvg } from "./qr";
 import { fragmentOf, ROUTES, withFragment } from "./routes";
 import {
@@ -49,10 +52,6 @@ const LIFETIME_ID = "lifetime";
 
 export function siteOfPage(): Site {
   return { host: location.host, origin: location.origin };
-}
-
-export function nowSeconds(): number {
-  return Math.floor(Date.now() / MILLISECONDS_PER_SECOND);
 }
 
 export function formatWhen(unixSeconds: number): string {
@@ -308,13 +307,22 @@ export async function judgeAnswerLink(
   if (toHex(link.value.requestId) !== toHex(challenge.requestId)) {
     return { message: copy.link.otherRequest };
   }
-  const opened = await openAnswer(link.value.envelope, challenge, secret);
+  return {
+    verdict: await judgeEnvelope(link.value.envelope, challenge, secret, nowSeconds()),
+  };
+}
+
+async function judgeEnvelope(
+  envelope: Uint8Array,
+  challenge: Challenge,
+  secret: Uint8Array,
+  observedAt: number,
+): Promise<Verdict> {
+  const opened = await openAnswer(envelope, challenge, secret);
   if (!opened.ok) {
-    return {
-      verdict: { kind: opened.problem === "newer-version" ? "newer-version" : "unreadable" },
-    };
+    return { kind: opened.problem === "newer-version" ? "newer-version" : "unreadable" };
   }
-  return { verdict: verifyAnswer(challenge, opened.value, siteOfPage(), nowSeconds()) };
+  return verifyAnswer(challenge, opened.value, siteOfPage(), observedAt);
 }
 
 function compareBox(shown: Address): HTMLElement {
@@ -494,4 +502,15 @@ function showWaitingPage(root: HTMLElement, challenge: Challenge, secret: Uint8A
     paste.wrapper,
     button(copy.waiting.check, () => void checkAnswer(), { "data-testid": "check-answer" }),
   );
+
+  watchMailbox({
+    requestIdHex: idHex,
+    readToken: readToken(secret),
+    isShown: () => result.isConnected,
+    onAnswers: async (fresh) => {
+      for (const answer of fresh) {
+        showVerdict(await judgeEnvelope(answer.sealed, challenge, secret, answer.receivedAt));
+      }
+    },
+  });
 }

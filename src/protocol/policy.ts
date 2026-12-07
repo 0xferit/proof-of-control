@@ -33,13 +33,28 @@ export const PROOF_NAMESPACE = "eip155";
 
 export const ANSWER_MAX_BYTES = 1024;
 
+const SECONDS_PER_MINUTE = 60;
+const FIRST_SLOWDOWN_MINUTES = 5;
+const SECOND_SLOWDOWN_MINUTES = 30;
+
+/** Length of the window in which the relay counts a rate key's requests. */
+export const RATE_WINDOW_SECONDS = SECONDS_PER_MINUTE;
+
 /** Relay writes allowed per minute for one rate key: an IPv4 address or an IPv6 /64. */
 export const WRITES_PER_MINUTE = 10;
 
 /** Relay reads allowed per minute for one rate key. */
 export const READS_PER_MINUTE = 120;
 
-export const POLL_SECONDS = { initial: 5, after5Minutes: 15, after30Minutes: 60 } as const;
+/** How often a waiting page checks its mailbox, by how long the page has been waiting. */
+export const POLL_SCHEDULE = [
+  { afterSeconds: 0, everySeconds: 5 },
+  { afterSeconds: FIRST_SLOWDOWN_MINUTES * SECONDS_PER_MINUTE, everySeconds: 15 },
+  { afterSeconds: SECOND_SLOWDOWN_MINUTES * SECONDS_PER_MINUTE, everySeconds: 60 },
+] as const;
+
+/** Pauses before each try of sending an answer to the relay; one entry per try. */
+export const RELAY_RETRY_DELAYS_MS = [0, 400, 1200] as const;
 
 export const MAX_BUNDLE_GZIP_BYTES = 65536;
 

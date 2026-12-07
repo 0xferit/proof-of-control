@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   type Address,
   type Challenge,
@@ -18,48 +18,16 @@ import {
 import { ROUTES, withFragment } from "../../src/ui/routes";
 import { REQUEST_KEY_PREFIX } from "../../src/ui/store";
 import { KEY_A, KEY_B } from "../support/fixtures";
+import { createRequest, NAME, signerPage } from "../support/flows";
 import { addressOfKey, signPersonalMessage } from "../support/sign";
 import { SITE } from "../support/site";
-import { installTestWallet, type TestWalletOptions } from "../support/test-wallet";
+import { installTestWallet } from "../support/test-wallet";
 
 const ADDRESS_A = addressOfKey(KEY_A);
 const ADDRESS_B = addressOfKey(KEY_B);
 const CHAIN_ID = 1;
 const FIXED_NOW_MS = Date.UTC(2026, 11, 7, 12, 0, 0);
 const WALLET_OPEN_MS = 60_000;
-const NAME = "Alice's Bakery";
-
-type RequestOptions = { wallet?: Address | null; lifetime?: string };
-
-async function createRequest(page: Page, options: RequestOptions = {}): Promise<string> {
-  await page.goto("/");
-  await page.locator("#name").fill(NAME);
-  await page.locator("#reason").fill("Before a payment");
-  if (options.wallet === null) {
-    await page.locator("#unknown-wallet").check();
-  } else {
-    await page.locator("#wallet").fill(options.wallet ?? ADDRESS_A);
-  }
-  if (options.lifetime) {
-    await page.locator("#lifetime").selectOption(options.lifetime);
-  }
-  await page.getByRole("button", { name: "Create link" }).click();
-  const shareText = (await page.getByTestId("share-text").textContent()) ?? "";
-  const link = /Open: (\S+)/.exec(shareText)?.[1];
-  if (link === undefined) throw new Error("no signer link on the waiting page");
-  return link;
-}
-
-async function signerPage(
-  browser: Browser,
-  link: string,
-  wallet?: TestWalletOptions,
-): Promise<{ page: Page; calls: () => string[] }> {
-  const page = await (await browser.newContext()).newPage();
-  const installed = wallet === undefined ? null : await installTestWallet(page, wallet);
-  await page.goto(link);
-  return { page, calls: () => installed?.calls() ?? [] };
-}
 
 async function signAndReadAnswer(page: Page): Promise<string> {
   await page.getByTestId("continue").click();

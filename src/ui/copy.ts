@@ -224,5 +224,9 @@ export const copy = {
     copyAnswer: "Copy answer link",
     disconnectManually: "You can disconnect this site in your wallet's settings.",
     lateAnswer: "The request ran out while you were signing. Ask for a new link.",
+    lateDelivery: "The request ran out before your answer arrived. Ask for a new link.",
+    doneTitle: (name: string) => `Done. Your answer is on its way to ${name}.`,
+    doneProof: (name: string) => `${name} will be able to see that you control this wallet:`,
+    doneNote: (name: string) => `${name} will receive your note. It contains no address.`,
   },
 } as const;

@@ -12,6 +12,7 @@ export {
   expiresAt,
   isExpired,
 } from "./challenge";
+export { nowSeconds } from "./clock";
 export {
   personalSignDigest,
   recoverAddress,

@@ -12,7 +12,7 @@ export function isConclusive(verdict: Verdict): boolean {
 /**
  * Judges one opened answer. The signed text is rebuilt from the requester's own challenge and
  * this page's location plus the signer's claimed address and chain id, so a signature over any
- * other text is `unchecked`. `observedAt` is when the requester checks the answer, in Unix seconds.
+ * other text is `unchecked`. `observedAt` is when the answer was observed, in Unix seconds: the relay's receipt time for a relayed answer, the requester's check time for a pasted one.
  */
 export function verifyAnswer(
   challenge: Challenge,
