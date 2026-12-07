@@ -46,6 +46,13 @@ export {
   requestIdOfSecret,
   sealAnswer,
 } from "./seal";
+export {
+  isLocalSite,
+  LOCAL_APP_RELEASES,
+  LOCAL_HOST,
+  LOCAL_PORT,
+  LOCAL_SITE,
+} from "./sites";
 export { headline, messageToSign } from "./siwe";
 export { cleanText, type TextField, type TextProblem } from "./text";
 export type * from "./types";

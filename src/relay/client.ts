@@ -1,3 +1,4 @@
+import { JSON_MEDIA_TYPE } from "../media-types";
 import { decodeBase58, encodeBase58 } from "../protocol/base58";
 import { toHex } from "../protocol/hex";
 import { MILLISECONDS_PER_SECOND, POLL_SCHEDULE, RELAY_RETRY_DELAYS_MS } from "../protocol/policy";
@@ -18,7 +19,7 @@ export type RelayProblem = "unreachable" | "refused";
 export type RelayAnswer = { key: string; sealed: Uint8Array } & PostAnswerResponse;
 
 const SINGLE_TRY = [0] as const;
-const JSON_HEADERS = { "Content-Type": "application/json" };
+const JSON_HEADERS = { "Content-Type": JSON_MEDIA_TYPE };
 
 function pause(milliseconds: number): Promise<void> {
   return milliseconds === 0
