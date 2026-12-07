@@ -1,0 +1,48 @@
+/** Grace for clock skew: applied after expiry and when refusing a `createdAt` in the future. */
+export const CLOCK_TOLERANCE_SECONDS = 300;
+
+/** Shared leading or trailing hex characters at which a different wallet counts as a look-alike. */
+export const LOOKALIKE_MATCH_CHARS = 3;
+
+export const NAME_MAX_CHARS = 40;
+
+export const REASON_MAX_CHARS = 100;
+
+export const CODE_MAX_CHARS = 600;
+
+const SECONDS_PER_HOUR = 3600;
+const HOURS_PER_DAY = 24;
+const SECONDS_PER_DAY = HOURS_PER_DAY * SECONDS_PER_HOUR;
+const DAYS_PER_WEEK = 7;
+const RELAY_RETENTION_DAYS = 8;
+
+/** Request lifetime for each lifetime code; the keys are the only valid codes. */
+export const LIFETIME_SECONDS = {
+  1: SECONDS_PER_HOUR,
+  2: SECONDS_PER_DAY,
+  3: DAYS_PER_WEEK * SECONDS_PER_DAY,
+} as const;
+
+export const RELAY_RETENTION_SECONDS = RELAY_RETENTION_DAYS * SECONDS_PER_DAY;
+
+export const MAILBOX_MAX_ANSWERS = 20;
+
+export const ANSWER_MAX_BYTES = 1024;
+
+/** Relay writes allowed per minute for one rate key: an IPv4 address or an IPv6 /64. */
+export const WRITES_PER_MINUTE = 10;
+
+/** Relay reads allowed per minute for one rate key. */
+export const READS_PER_MINUTE = 120;
+
+export const POLL_SECONDS = { initial: 5, after5Minutes: 15, after30Minutes: 60 } as const;
+
+export const MAX_BUNDLE_GZIP_BYTES = 65536;
+
+/** Reasons a signer can send in a notice; the index is the wire code in the sealed plaintext. */
+export const SIGNER_NOTICE_REASONS = [
+  "smart-wallet",
+  "cannot-connect",
+  "wrong-account",
+  "other",
+] as const;

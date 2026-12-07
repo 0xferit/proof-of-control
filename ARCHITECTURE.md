@@ -1,6 +1,8 @@
 # Architecture
 
-A static TypeScript site built by Vite; `index.html` loads the client entry point `src/ui/main.ts`.
+Vite builds a static TypeScript site; `index.html` loads `src/ui/main.ts`.
 
-- `public/_headers` is the only definition of the security headers; `scripts/headers.ts` reads its `/*` rule for `vite preview`.
-- `npm run check:dependencies` gates the lockfile: exact pins, registry integrity, the `.npmrc` age gate, no prereleases, OSV malicious-package reports and `npm audit`. Exceptions live only in `dependency-policy.json`.
+- `src/protocol/`: pure protocol core behind `index.ts`; every constant lives in `policy.ts`.
+- `src/relay/contract.ts`: the relay wire contract (paths, read-token header, reply bodies).
+- `public/_headers`: the only security headers; `scripts/headers.ts` applies its `/*` rule to `vite preview`.
+- `npm run check:dependencies`: exact pins, registry integrity, `.npmrc` age gate, no prereleases, OSV malicious reports, `npm audit`; exceptions only in `dependency-policy.json`.
