@@ -11,6 +11,7 @@ import {
   HEX_PREFIX,
   HEX_RADIX,
   isExpired,
+  isLocalSite,
   messageToSign,
   type NoticeReason,
   nowSeconds,
@@ -120,6 +121,8 @@ function showIntro(session: Session): void {
   showPage(
     root,
     el("p", { class: "host", "data-testid": "host" }, site.host),
+    isLocalSite(site) &&
+      el("p", { class: "hint", "data-testid": "local-mode" }, copy.sign.localMode),
     el("h1", {}, copy.sign.title),
     el(
       "p",
@@ -361,9 +364,11 @@ function letKnowButton(session: Session, reason: NoticeReason): HTMLButtonElemen
 async function deliver(session: Session, plaintext: Plaintext): Promise<void> {
   const { challenge } = session;
   const sealed = await sealAnswer(challenge, plaintext);
-  const sent = await postAnswer(toHex(challenge.requestId), sealed);
+  const sent = isLocalSite(session.site)
+    ? undefined
+    : await postAnswer(toHex(challenge.requestId), sealed);
   const disconnected = await revokeBestEffort(session);
-  if (!sent.ok) {
+  if (sent === undefined || !sent.ok) {
     const code = encodeLink({ type: "answer", requestId: challenge.requestId, envelope: sealed });
     const answerLink = `${session.site.origin}${withFragment(ROUTES.answer, code)}`;
     showHandoff(session, answerLink, plaintext.kind === "notice", disconnected);

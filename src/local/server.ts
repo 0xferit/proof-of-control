@@ -22,7 +22,7 @@ const HTTP_NOT_FOUND = 404;
 const ADDRESS_IN_USE = "EADDRINUSE";
 const QUERY_MARKER = "?";
 
-function isRelayPath(path: string): boolean {
+export function isRelayPath(path: string): boolean {
   return path === API_ROOT || path.startsWith(`${API_ROOT}/`);
 }
 

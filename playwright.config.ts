@@ -1,4 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
+import { LOCAL_ABOUT_PATH } from "./src/local/about";
+import { LOCAL_SITE } from "./src/protocol/sites";
 import { NOW_PATH } from "./src/relay/contract";
 import {
   PREVIEW_PORT,
@@ -8,6 +10,7 @@ import {
   RELAY_URL_ENV,
   SITE,
 } from "./test/support/site";
+import { LOCAL_FILE, LOCAL_OUT_DIR } from "./vite.local.config";
 
 const RELAY_SHUTDOWN_GRACE_MS = 5000;
 
@@ -33,6 +36,11 @@ export default defineConfig({
       testMatch: "relay.spec.ts",
       use: { ...devices["Desktop Chrome"], baseURL: RELAY_SITE.origin },
     },
+    {
+      name: "local",
+      testMatch: "local.spec.ts",
+      use: { ...devices["Desktop Chrome"], baseURL: LOCAL_SITE.origin },
+    },
   ],
   webServer: [
     preview(PREVIEW_PORT, SITE.origin),
@@ -42,6 +50,11 @@ export default defineConfig({
       url: `${RELAY_ORIGIN}${NOW_PATH}`,
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: RELAY_SHUTDOWN_GRACE_MS },
+    },
+    {
+      command: `node ${LOCAL_OUT_DIR}/${LOCAL_FILE}`,
+      url: `${LOCAL_SITE.origin}${LOCAL_ABOUT_PATH}`,
+      reuseExistingServer: false,
     },
   ],
 });
