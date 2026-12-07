@@ -1,8 +1,8 @@
 import { ANSWER_MAX_BYTES } from "../protocol/policy";
+import { API_PREFIX } from "./paths";
 
-export const API_ROOT = "/api";
+export { API_ROOT, NOW_PATH } from "./paths";
 
-const API_PREFIX = `${API_ROOT}/v1`;
 const BASE58_AND_JSON_HEADROOM = 2;
 
 /** Most bytes a mailbox `POST` body may have: twice the answer cap, for base58 and the JSON wrapper. */
@@ -25,8 +25,6 @@ export const RELAY_STATUS = {
   tooLarge: 413,
   tooManyRequests: 429,
 } as const;
-
-export const NOW_PATH = `${API_PREFIX}/now`;
 
 export const READ_TOKEN_HEADER = "X-Read-Token";
 

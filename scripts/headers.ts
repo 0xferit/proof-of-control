@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const HEADERS_FILE = "public/_headers";
+export const HEADERS_FILE = "public/_headers";
 const ALL_PATHS_SELECTOR = "/*";
 const HEADER_LINE = /^\s+([A-Za-z-]+):\s*(.+)$/;
 

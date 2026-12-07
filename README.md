@@ -30,9 +30,23 @@ npm run verify     # typecheck, lint, tests, build, browser tests, dependency ch
 
 Runtime dependencies are `@noble/curves` and `@noble/hashes` only; `workerd` and the Workers types are development tools. Versions are exact, install scripts are blocked and new packages must pass the age gate in `.npmrc`.
 
+## Deploy
+
+One Cloudflare Worker named `wallet-proof` serves the site and the relay, so it lives at `https://wallet-proof.<account subdomain>.workers.dev` until a custom domain is chosen. `scripts/deploy.mjs` uploads the built site and the Worker through the Cloudflare API (no `wrangler`), creates the Durable Object class on the first upload, and then fails unless the live site answers with the relay clock and carries every header of `public/_headers`.
+
+One-time setup:
+
+1. Create a Cloudflare API token with the Workers Scripts edit permission on the account, and note the account id.
+2. In the GitHub repository create an environment named `production` holding the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and restrict its deployment branches to `main`. The workflow also checks for `main`, but any branch can edit its own copy of the workflow, so only the environment rule protects the token.
+3. Run the `Deploy` workflow manually from `main`: it runs the `CI` workflow first, and only its deploy job sees the secrets.
+
+To deploy from a machine: `npm run build`, then `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run deploy`. `node scripts/deploy.mjs --dry-run` prints the plan without calling Cloudflare.
+
+A limit on requests across all mailboxes needs a firewall rule on a zone, which a `workers.dev` address does not have; until a custom domain is attached only the per-mailbox limits apply.
+
 ## Status
 
-Both return paths are built and tested. The relay is not deployed yet: there is no deploy script, domain or firewall rule (see the open issues).
+Both return paths are built and tested, and the deploy path is prepared but has not run yet.
 
 ## Licence
 
