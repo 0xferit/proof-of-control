@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
+  "config": {
+    "localApp": "dist-local/wallet-proof-local.mjs"
+  },
   "engines": {
     "node": ">=22.18"
   },
