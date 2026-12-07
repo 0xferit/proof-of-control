@@ -1,0 +1,31 @@
+{
+  "name": "proof-of-control",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "lint": "biome check .",
+    "test": "vitest run",
+    "build": "vite build",
+    "test:e2e": "playwright test --pass-with-no-tests",
+    "check:dependencies": "node scripts/check-dependencies.mjs && npm audit --audit-level=low",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e && npm run check:dependencies"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@playwright/test": "1.65.1",
+    "@types/node": "22.20.5",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}
