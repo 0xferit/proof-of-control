@@ -46,7 +46,7 @@ A limit on requests across all mailboxes needs a firewall rule on a zone, which 
 
 ## Status
 
-Both return paths are built and tested, and the deploy path is prepared but has not run yet.
+Both return paths are built and tested, and the site is live at https://wallet-proof.0xferit.workers.dev. It has no custom domain yet, so there is no limit across all mailboxes.
 
 ## Licence
 
