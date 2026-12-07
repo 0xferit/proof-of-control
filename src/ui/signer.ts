@@ -1,0 +1,407 @@
+import {
+  type Address,
+  type Challenge,
+  checkFreshness,
+  compareAddresses,
+  decodeLink,
+  encodeLink,
+  expiresAt,
+  extractCode,
+  fromHex,
+  HEX_PREFIX,
+  HEX_RADIX,
+  messageToSign,
+  type NoticeReason,
+  type Plaintext,
+  PROOF_NAMESPACE,
+  parseAddress,
+  SIGNATURE_BYTES,
+  sealAnswer,
+  toPrefixedHex,
+  verifyAnswer,
+} from "../protocol";
+import {
+  detectInAppBrowser,
+  discoverWallets,
+  type WalletInfo,
+  type WalletProblem,
+  walletRequest,
+} from "../wallet";
+import { copy } from "./copy";
+import { addressBlock, button, copyButton, el, showPage } from "./dom";
+import { encodeQr, qrSvg } from "./qr";
+import { formatWhen, nowSeconds, siteOfPage } from "./requester";
+import { ROUTES, withFragment } from "./routes";
+
+const COINBASE_RDNS = "com.coinbase.wallet";
+const SHORT_ADDRESS_EDGE = 4;
+const DEFAULT_CHAIN_ID = 1;
+const MISMATCHES_BEFORE_DEVICE_ADVICE = 1;
+
+const deviceAdviceDue = (session: { mismatches: number }): boolean =>
+  session.mismatches > MISMATCHES_BEFORE_DEVICE_ADVICE;
+const ACCOUNTS_PERMISSION = [{ eth_accounts: {} }];
+
+type Session = {
+  root: HTMLElement;
+  challenge: Challenge;
+  site: ReturnType<typeof siteOfPage>;
+  wallet: WalletInfo | null;
+  mismatches: number;
+  busy: boolean;
+};
+
+function shortAddress(address: string): string {
+  return `${address.slice(0, HEX_PREFIX.length + SHORT_ADDRESS_EDGE)} ... ${address.slice(-SHORT_ADDRESS_EDGE)}`;
+}
+
+function problemMessage(problem: WalletProblem): string {
+  switch (problem.kind) {
+    case "rejected":
+      return copy.sign.rejected;
+    case "unauthorized":
+      return copy.sign.unauthorized;
+    case "locked":
+      return copy.sign.locked;
+    case "unsupported":
+      return copy.sign.unsupported;
+    case "other":
+      return copy.sign.unsupported;
+  }
+}
+
+export function showSignerPage(root: HTMLElement): void {
+  const code = extractCode(location.hash);
+  const link = code === null ? null : decodeLink(code);
+  if (link === null || !link.ok || link.value.type !== "challenge") {
+    showPage(root, el("p", { role: "alert" }, copy.link.damaged));
+    return;
+  }
+  const { challenge } = link.value;
+  const freshness = checkFreshness(challenge, nowSeconds());
+  if (freshness !== "ok") {
+    showPage(
+      root,
+      el(
+        "p",
+        { role: "alert", "data-testid": freshness },
+        freshness === "expired" ? copy.sign.expired : copy.sign.future,
+      ),
+    );
+    return;
+  }
+  const session: Session = {
+    root,
+    challenge,
+    site: siteOfPage(),
+    wallet: null,
+    mismatches: 0,
+    busy: false,
+  };
+  showIntro(session);
+}
+
+function showIntro(session: Session): void {
+  const { challenge, root, site } = session;
+  const walletLine = challenge.expected
+    ? el("div", {}, el("p", {}, `${copy.sign.wallet}:`), addressBlock(challenge.expected))
+    : el("p", {}, `${copy.sign.wallet}: ${copy.sign.anyWallet}`);
+  const continueButton = button(
+    copy.sign.continue,
+    () => void onContinue(session, continueButton),
+    {
+      "data-testid": "continue",
+    },
+  );
+  showPage(
+    root,
+    el("p", { class: "host", "data-testid": "host" }, site.host),
+    el("h1", {}, copy.sign.title),
+    el(
+      "p",
+      { "data-testid": "their-message" },
+      copy.sign.theirMessage(challenge.name, challenge.reason),
+    ),
+    walletLine,
+    el("p", { class: "hint" }, copy.sign.validUntil(formatWhen(expiresAt(challenge)))),
+    el("p", { class: "warning" }, copy.sign.onlyIf(challenge.name)),
+    el("p", {}, copy.sign.step1),
+    el("p", {}, copy.sign.step2),
+    el("p", { class: "hint" }, copy.sign.theyLearn),
+    el("div", { class: "actions" }, continueButton),
+    button(copy.sign.noWallet, () => showReachingWallet(session), { class: "link" }),
+  );
+}
+
+function showReachingWallet(session: Session): void {
+  const { root, challenge } = session;
+  const here = location.href;
+  const inApp = detectInAppBrowser(navigator.userAgent);
+  const onPhone = matchMedia("(pointer: coarse)").matches;
+  const qr = encodeQr(here);
+  showPage(
+    root,
+    el("h1", {}, copy.sign.reachTitle),
+    el(
+      "div",
+      { "data-testid": "reach" },
+      el(
+        "p",
+        {},
+        inApp ? copy.sign.reachInApp : onPhone ? copy.sign.reachPhone : copy.sign.reachComputer,
+      ),
+    ),
+    copyButton(copy.waiting.copyLink, here),
+    !onPhone &&
+      qr.ok &&
+      el("div", { class: "qr" }, qrSvg(qr.value), el("p", { class: "hint" }, copy.sign.reachScan)),
+    button(copy.sign.tryAgain, () => showIntro(session), { class: "secondary" }),
+    el("p", { class: "hint" }, `${challenge.name}`),
+  );
+}
+
+async function onContinue(session: Session, trigger: HTMLButtonElement): Promise<void> {
+  if (session.busy) {
+    return;
+  }
+  session.busy = true;
+  trigger.disabled = true;
+  try {
+    await connectAndSign(session);
+  } finally {
+    session.busy = false;
+    trigger.disabled = false;
+  }
+}
+
+async function chooseWallet(session: Session): Promise<WalletInfo | null> {
+  const wallets = await discoverWallets();
+  const only = wallets[0];
+  if (only !== undefined && wallets.length === 1) {
+    return only;
+  }
+  if (wallets.length === 0) {
+    return null;
+  }
+  return new Promise((resolve) => {
+    showPage(
+      session.root,
+      el("h1", {}, copy.sign.chooseWallet),
+      ...wallets.map((wallet) =>
+        button(wallet.name, () => resolve(wallet), {
+          class: "wallet-choice",
+          "data-testid": "wallet-choice",
+        }),
+      ),
+    );
+  });
+}
+
+function parseChainId(value: unknown): number {
+  if (typeof value !== "string") {
+    return DEFAULT_CHAIN_ID;
+  }
+  const parsed = Number.parseInt(value, HEX_RADIX);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_CHAIN_ID;
+}
+
+async function readAccount(wallet: WalletInfo, method: "eth_requestAccounts" | "eth_accounts") {
+  const result = await walletRequest(wallet.provider, method);
+  if (!result.ok) {
+    return result;
+  }
+  const first = Array.isArray(result.value) ? result.value[0] : undefined;
+  const parsed = typeof first === "string" ? parseAddress(first) : null;
+  if (parsed === null || !parsed.ok) {
+    return { ok: false as const, problem: { kind: "locked" as const } };
+  }
+  return { ok: true as const, value: parsed.value };
+}
+
+async function connectAndSign(session: Session): Promise<void> {
+  const wallet = session.wallet ?? (await chooseWallet(session));
+  if (wallet === null) {
+    showReachingWallet(session);
+    return;
+  }
+  session.wallet = wallet;
+  const account = await readAccount(wallet, "eth_requestAccounts");
+  if (!account.ok) {
+    showProblem(session, problemMessage(account.problem), "cannot-connect");
+    return;
+  }
+  await continueWithAccount(session, wallet, account.value);
+}
+
+async function continueWithAccount(
+  session: Session,
+  wallet: WalletInfo,
+  address: Address,
+): Promise<void> {
+  const { challenge } = session;
+  if (challenge.expected !== null && !compareAddresses(challenge.expected, address).same) {
+    showWrongAccount(session, wallet, challenge.expected, address);
+    return;
+  }
+  const chain = await walletRequest(wallet.provider, "eth_chainId");
+  const chainId = chain.ok ? parseChainId(chain.value) : DEFAULT_CHAIN_ID;
+  const text = messageToSign(challenge, { address, chainId }, session.site);
+  showPage(
+    session.root,
+    el("h1", {}, copy.sign.waitingForWallet),
+    el(
+      "p",
+      { "data-testid": "check-wallet" },
+      copy.sign.checkWallet(session.site.host, challenge.name),
+    ),
+    wallet.rdns === COINBASE_RDNS && el("p", { class: "hint" }, copy.sign.passkey),
+  );
+  const signed = await walletRequest(wallet.provider, "personal_sign", [
+    toPrefixedHex(new TextEncoder().encode(text)),
+    address,
+  ]);
+  if (!signed.ok) {
+    showProblem(
+      session,
+      problemMessage(signed.problem),
+      "other",
+      signed.problem.kind === "rejected",
+    );
+    return;
+  }
+  const signature = typeof signed.value === "string" ? fromHex(signed.value) : null;
+  if (signature === null || signature.length !== SIGNATURE_BYTES) {
+    showProblem(session, copy.sign.smartWallet, "smart-wallet");
+    return;
+  }
+  const plaintext: Plaintext = {
+    kind: "proof",
+    namespace: PROOF_NAMESPACE,
+    chainId,
+    address,
+    signature,
+  };
+  const verdict = verifyAnswer(challenge, plaintext, session.site, nowSeconds());
+  if (verdict.kind === "late") {
+    showProblem(session, copy.sign.lateAnswer, "other");
+    return;
+  }
+  if (verdict.kind !== "signed" && verdict.kind !== "answered") {
+    session.mismatches += 1;
+    showProblem(
+      session,
+      deviceAdviceDue(session) ? copy.sign.secondMismatch : copy.sign.signatureMismatch,
+      "other",
+      true,
+    );
+    return;
+  }
+  await deliver(session, plaintext);
+}
+
+function showWrongAccount(
+  session: Session,
+  wallet: WalletInfo,
+  expected: Address,
+  current: Address,
+): void {
+  session.mismatches += 1;
+  const retry = async (): Promise<void> => {
+    await walletRequest(wallet.provider, "wallet_requestPermissions", ACCOUNTS_PERMISSION);
+    const account = await readAccount(wallet, "eth_accounts");
+    if (!account.ok) {
+      showProblem(session, problemMessage(account.problem), "cannot-connect");
+      return;
+    }
+    await continueWithAccount(session, wallet, account.value);
+  };
+  showPage(
+    session.root,
+    el("h1", {}, copy.sign.wrongAccountTitle),
+    el("p", {}, copy.sign.wrongAccountAsked),
+    addressBlock(expected, compareAddresses(expected, current).differingIndexes),
+    el("p", {}, copy.sign.wrongAccountYours),
+    addressBlock(current, compareAddresses(expected, current).differingIndexes),
+    el("p", { class: "hint" }, copy.sign.chooseAccountHint(shortAddress(expected))),
+    deviceAdviceDue(session)
+      ? el("p", { class: "warning" }, copy.sign.secondMismatch)
+      : button(copy.sign.chooseAccount, () => void retry(), { "data-testid": "choose-account" }),
+    letKnowButton(session, "wrong-account"),
+  );
+}
+
+function showProblem(
+  session: Session,
+  message: string,
+  notice: NoticeReason,
+  offerRetry = true,
+): void {
+  showPage(
+    session.root,
+    el("p", { role: "alert", "data-testid": "problem" }, message),
+    offerRetry && button(copy.sign.tryAgain, () => showIntro(session)),
+    letKnowButton(session, notice),
+  );
+}
+
+function letKnowButton(session: Session, reason: NoticeReason): HTMLButtonElement {
+  return button(
+    copy.sign.letKnow(session.challenge.name),
+    () => {
+      void deliver(session, { kind: "notice", reason });
+    },
+    { class: "secondary", "data-testid": "let-know" },
+  );
+}
+
+async function deliver(session: Session, plaintext: Plaintext): Promise<void> {
+  const { challenge } = session;
+  const sealed = await sealAnswer(challenge, plaintext);
+  const code = encodeLink({ type: "answer", requestId: challenge.requestId, envelope: sealed });
+  const answerLink = `${session.site.origin}${withFragment(ROUTES.answer, code)}`;
+  const disconnected = await revokeBestEffort(session);
+  showHandoff(session, answerLink, plaintext.kind === "notice", disconnected);
+}
+
+async function revokeBestEffort(session: Session): Promise<boolean> {
+  if (session.wallet === null) {
+    return false;
+  }
+  const revoked = await walletRequest(
+    session.wallet.provider,
+    "wallet_revokePermissions",
+    ACCOUNTS_PERMISSION,
+  );
+  return revoked.ok;
+}
+
+function showHandoff(
+  session: Session,
+  answerLink: string,
+  isNote: boolean,
+  disconnected: boolean,
+): void {
+  const { challenge } = session;
+  showPage(
+    session.root,
+    el("h1", { "data-testid": "handoff" }, copy.sign.handoffTitle(challenge.name)),
+    isNote && el("p", {}, copy.sign.noteReady),
+    el("p", {}, copy.sign.handoffHint),
+    el(
+      "div",
+      { class: "actions" },
+      typeof navigator.share === "function" &&
+        button(copy.sign.sendAnswer, () => {
+          void navigator.share({ text: answerLink });
+        }),
+      copyButton(copy.sign.copyAnswer, answerLink),
+    ),
+    el("p", { class: "answer-link", "data-testid": "answer-link" }, answerLink),
+    el(
+      "p",
+      { class: "hint" },
+      disconnected ? copy.sign.disconnected : copy.sign.disconnectManually,
+    ),
+    el("p", { class: "hint" }, copy.sign.scamWarning),
+  );
+}

@@ -1,7 +1,8 @@
-import type { LIFETIME_SECONDS, SIGNER_NOTICE_REASONS } from "./policy";
+import type { HEX_PREFIX } from "./hex";
+import type { LIFETIME_SECONDS, PROOF_NAMESPACE, SIGNER_NOTICE_REASONS } from "./policy";
 
 /** An Ethereum address; the type checks only the `0x` prefix, and producers must emit EIP-55 form. */
-export type Address = `0x${string}`;
+export type Address = `${typeof HEX_PREFIX}${string}`;
 
 /** Wire code for a request lifetime; the codes are the keys of `LIFETIME_SECONDS`. */
 export type LifetimeCode = keyof typeof LIFETIME_SECONDS;
@@ -24,7 +25,7 @@ export type NoticeReason = (typeof SIGNER_NOTICE_REASONS)[number];
 export type Plaintext =
   | {
       kind: "proof";
-      namespace: "eip155";
+      namespace: typeof PROOF_NAMESPACE;
       chainId: number;
       address: Address;
       signature: Uint8Array;

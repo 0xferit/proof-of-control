@@ -1,4 +1,6 @@
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 const STABLE_EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 const ALLOWED_REGISTRY = "https://registry.npmjs.org/";
@@ -151,6 +153,7 @@ async function checkProject() {
   console.log(`Dependency policy passed for ${locked.length} locked packages.`);
 }
 
-if (import.meta.main) {
+const [, invokedScript] = process.argv;
+if (invokedScript && realpathSync(invokedScript) === fileURLToPath(import.meta.url)) {
   await checkProject();
 }

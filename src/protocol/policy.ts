@@ -10,9 +10,10 @@ export const REASON_MAX_CHARS = 100;
 
 export const CODE_MAX_CHARS = 600;
 
-const SECONDS_PER_HOUR = 3600;
+export const MILLISECONDS_PER_SECOND = 1000;
+export const SECONDS_PER_HOUR = 3600;
 const HOURS_PER_DAY = 24;
-const SECONDS_PER_DAY = HOURS_PER_DAY * SECONDS_PER_HOUR;
+export const SECONDS_PER_DAY = HOURS_PER_DAY * SECONDS_PER_HOUR;
 const DAYS_PER_WEEK = 7;
 const RELAY_RETENTION_DAYS = 8;
 
@@ -26,6 +27,9 @@ export const LIFETIME_SECONDS = {
 export const RELAY_RETENTION_SECONDS = RELAY_RETENTION_DAYS * SECONDS_PER_DAY;
 
 export const MAILBOX_MAX_ANSWERS = 20;
+
+/** The only chain family a proof can name; it is the namespace of CAIP-2 chain ids. */
+export const PROOF_NAMESPACE = "eip155";
 
 export const ANSWER_MAX_BYTES = 1024;
 

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
+import { PREVIEW_PORT, SITE } from "./test/support/site";
 
-const PREVIEW_PORT = 4173;
-const baseURL = `http://localhost:${PREVIEW_PORT}`;
+const baseURL = SITE.origin;
 
 export default defineConfig({
   testDir: "test/e2e",

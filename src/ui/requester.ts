@@ -1,0 +1,497 @@
+import {
+  ADDRESS_HEX_CHARS,
+  type Address,
+  type Challenge,
+  type ChallengeInput,
+  cleanText,
+  compareAddresses,
+  createChallenge,
+  decodeLink,
+  encodeLink,
+  extractCode,
+  HEX_DIGITS_ONLY,
+  HEX_PREFIX,
+  KEY_BYTES,
+  LIFETIME_SECONDS,
+  type LifetimeCode,
+  MILLISECONDS_PER_SECOND,
+  messageToSign,
+  NAME_MAX_CHARS,
+  openAnswer,
+  parseAddress,
+  REASON_MAX_CHARS,
+  REQUEST_ID_BYTES,
+  REQUEST_ID_HEX_CHARS,
+  type Site,
+  toHex,
+  type Verdict,
+  verifyAnswer,
+} from "../protocol";
+import { copy } from "./copy";
+import { addressBlock, button, checkIcon, copyButton, el, field, showPage } from "./dom";
+import { encodeQr, qrSvg } from "./qr";
+import { fragmentOf, ROUTES, withFragment } from "./routes";
+import {
+  loadPrivateCode,
+  loadRequest,
+  loadVerdict,
+  savePrivateCode,
+  saveVerdict,
+  storageIsAvailable,
+} from "./store";
+
+const ZERO_ADDRESS = `${HEX_PREFIX}${"0".repeat(ADDRESS_HEX_CHARS)}` as Address;
+const DEFAULT_LIFETIME: LifetimeCode = 2;
+const RAW_INPUT_LENGTH_FACTOR = 2;
+const PREVIEW_CHAIN_ID = 1;
+const UNKNOWN_WALLET_ID = "unknown-wallet";
+const LIFETIME_ID = "lifetime";
+
+export function siteOfPage(): Site {
+  return { host: location.host, origin: location.origin };
+}
+
+export function nowSeconds(): number {
+  return Math.floor(Date.now() / MILLISECONDS_PER_SECOND);
+}
+
+export function formatWhen(unixSeconds: number): string {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(unixSeconds * MILLISECONDS_PER_SECOND));
+}
+
+export function showCreatePage(root: HTMLElement): void {
+  const name = field(copy.create.nameLabel, "name", copy.create.nameHint, {
+    maxlength: String(NAME_MAX_CHARS * RAW_INPUT_LENGTH_FACTOR),
+  });
+  const reason = field(copy.create.reasonLabel, "reason", copy.create.reasonHint, {
+    maxlength: String(REASON_MAX_CHARS * RAW_INPUT_LENGTH_FACTOR),
+  });
+  const chips = el(
+    "div",
+    { class: "chips" },
+    ...copy.create.reasonChips.map((chip) =>
+      button(
+        chip,
+        () => {
+          reason.input.value = chip;
+          refreshPreview();
+        },
+        { class: "chip" },
+      ),
+    ),
+  );
+  const wallet = field(copy.create.walletLabel, "wallet", copy.create.walletHint, {
+    placeholder: copy.create.walletPlaceholder,
+  });
+  const unknown = el("input", { id: UNKNOWN_WALLET_ID, type: "checkbox" });
+  const unknownRow = el(
+    "div",
+    { class: "check-row" },
+    unknown,
+    el("label", { for: UNKNOWN_WALLET_ID }, copy.create.unknownWallet),
+  );
+  const lifetime = el(
+    "select",
+    { id: LIFETIME_ID },
+    ...(Object.keys(LIFETIME_SECONDS) as unknown as string[]).map((code) =>
+      el(
+        "option",
+        { value: code, ...(Number(code) === DEFAULT_LIFETIME ? { selected: "selected" } : {}) },
+        copy.create.lifetimes[Number(code) as LifetimeCode],
+      ),
+    ),
+  );
+  const preview = el(
+    "pre",
+    { class: "preview", "data-testid": "preview" },
+    copy.create.previewWaiting,
+  );
+  const submit = el("button", { type: "submit" }, copy.create.submit);
+  const form = el(
+    "form",
+    { novalidate: "novalidate" },
+    name.wrapper,
+    reason.wrapper,
+    chips,
+    wallet.wrapper,
+    unknownRow,
+    el(
+      "div",
+      { class: "field" },
+      el("label", { for: LIFETIME_ID }, copy.create.lifetimeLabel),
+      lifetime,
+    ),
+    el("h2", {}, copy.create.previewHeading),
+    el("p", { class: "hint" }, copy.create.previewNote),
+    preview,
+    submit,
+  );
+
+  const readControls = () => ({
+    name: cleanText("name", name.input.value),
+    reason: cleanText("reason", reason.input.value),
+    wallet: unknown.checked ? null : parseAddress(wallet.input.value),
+    lifetime: Number(lifetime.value) as LifetimeCode,
+  });
+
+  const readForm = (): ChallengeInput | null => {
+    const controls = readControls();
+    name.problem.textContent = controls.name.ok
+      ? ""
+      : copy.problems.text(controls.name.problem, NAME_MAX_CHARS);
+    reason.problem.textContent = controls.reason.ok
+      ? ""
+      : copy.problems.text(controls.reason.problem, REASON_MAX_CHARS);
+    wallet.problem.textContent =
+      controls.wallet === null || controls.wallet.ok
+        ? ""
+        : copy.problems.address(controls.wallet.problem);
+    if (
+      !controls.name.ok ||
+      !controls.reason.ok ||
+      (controls.wallet !== null && !controls.wallet.ok)
+    ) {
+      return null;
+    }
+    return {
+      name: controls.name.value,
+      reason: controls.reason.value,
+      expected: controls.wallet === null ? null : controls.wallet.value,
+      lifetime: controls.lifetime,
+    };
+  };
+
+  const refreshPreview = (): void => {
+    const controls = readControls();
+    if (!controls.name.ok || !controls.reason.ok) {
+      preview.textContent = copy.create.previewWaiting;
+      return;
+    }
+    const shown: Challenge = {
+      createdAt: nowSeconds(),
+      lifetime: controls.lifetime,
+      requesterKey: new Uint8Array(KEY_BYTES),
+      requestId: new Uint8Array(REQUEST_ID_BYTES),
+      expected: controls.wallet?.ok ? controls.wallet.value : null,
+      name: controls.name.value,
+      reason: controls.reason.value,
+    };
+    preview.textContent = messageToSign(
+      shown,
+      { address: shown.expected ?? ZERO_ADDRESS, chainId: PREVIEW_CHAIN_ID },
+      siteOfPage(),
+    );
+  };
+
+  for (const control of [name.input, reason.input, wallet.input, unknown, lifetime]) {
+    control.addEventListener("input", refreshPreview);
+    control.addEventListener("change", refreshPreview);
+  }
+  unknown.addEventListener("change", () => {
+    wallet.input.disabled = unknown.checked;
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = readForm();
+    if (values === null) {
+      return;
+    }
+    submit.disabled = true;
+    const { challenge, secret } = createChallenge(values, nowSeconds());
+    const idHex = toHex(challenge.requestId);
+    savePrivateCode(idHex, encodeLink({ type: "private", challenge, secret }));
+    history.pushState(null, "", withFragment(ROUTES.request, idHex));
+    await showRequestPage(root);
+  });
+
+  const otherDevice = el("details", { class: "other-device" });
+  const privateField = field(copy.create.privateLinkLabel, "private-link", "");
+  otherDevice.append(
+    el("summary", {}, copy.create.otherDevice),
+    privateField.wrapper,
+    button(copy.create.openPrivate, () => {
+      const code = extractCode(privateField.input.value);
+      if (code === null) {
+        privateField.problem.textContent = copy.link.damaged;
+        return;
+      }
+      history.pushState(null, "", withFragment(ROUTES.request, code));
+      void showRequestPage(root);
+    }),
+  );
+
+  showPage(
+    root,
+    el("h1", {}, copy.create.title),
+    el("p", {}, copy.create.intro),
+    form,
+    otherDevice,
+  );
+}
+
+function unreachable(root: HTMLElement, message: string, offerNew = true): void {
+  showPage(
+    root,
+    el("p", { role: "alert" }, message),
+    offerNew &&
+      button(copy.waiting.makeOwn, () => {
+        history.pushState(null, "", ROUTES.create);
+        showCreatePage(root);
+      }),
+  );
+}
+
+export async function showRequestPage(root: HTMLElement): Promise<void> {
+  const fragment = fragmentOf(location.hash);
+  if (fragment.length === REQUEST_ID_HEX_CHARS && HEX_DIGITS_ONLY.test(fragment)) {
+    const request = loadRequest(fragment);
+    if (request !== null) {
+      showWaitingPage(root, request.challenge, request.secret);
+      return;
+    }
+    unreachable(root, copy.waiting.notFound);
+    return;
+  }
+  const link = decodeLink(fragment);
+  if (!link.ok || link.value.type !== "private") {
+    unreachable(root, copy.link.damaged);
+    return;
+  }
+  const { challenge, secret } = link.value;
+  const idHex = toHex(challenge.requestId);
+  if (loadPrivateCode(idHex) !== null) {
+    history.replaceState(null, "", withFragment(ROUTES.request, idHex));
+    showWaitingPage(root, challenge, secret);
+    return;
+  }
+  showPage(
+    root,
+    el(
+      "p",
+      {},
+      copy.interstitial.question(challenge.name, challenge.reason, formatWhen(challenge.createdAt)),
+    ),
+    button(copy.interstitial.yes, () => {
+      savePrivateCode(idHex, fragment);
+      history.replaceState(null, "", withFragment(ROUTES.request, idHex));
+      showWaitingPage(root, challenge, secret);
+    }),
+    button(copy.interstitial.no, () => unreachable(root, copy.interstitial.notForYou), {
+      class: "secondary",
+    }),
+  );
+}
+
+/** Opens a sealed answer for this request and judges it; a message says why a link cannot be used. */
+export async function judgeAnswerLink(
+  pasted: string,
+  challenge: Challenge,
+  secret: Uint8Array,
+): Promise<{ verdict: Verdict } | { message: string }> {
+  const code = extractCode(pasted);
+  const link = code === null ? null : decodeLink(code);
+  if (link === null || !link.ok) {
+    return {
+      message: link?.problem === "newer-version" ? copy.link.newerVersion : copy.link.damaged,
+    };
+  }
+  if (link.value.type !== "answer") {
+    return { message: copy.link.notAnAnswer };
+  }
+  if (toHex(link.value.requestId) !== toHex(challenge.requestId)) {
+    return { message: copy.link.otherRequest };
+  }
+  const opened = await openAnswer(link.value.envelope, challenge, secret);
+  if (!opened.ok) {
+    return {
+      verdict: { kind: opened.problem === "newer-version" ? "newer-version" : "unreadable" },
+    };
+  }
+  return { verdict: verifyAnswer(challenge, opened.value, siteOfPage(), nowSeconds()) };
+}
+
+function compareBox(shown: Address): HTMLElement {
+  const input = field(copy.verdict.compareLabel, "compare", "", {
+    placeholder: copy.create.walletPlaceholder,
+  });
+  const outcome = el("div", { "data-testid": "compare-outcome", "aria-live": "polite" });
+  input.input.addEventListener("input", () => {
+    const parsed = parseAddress(input.input.value);
+    input.problem.textContent = "";
+    outcome.replaceChildren();
+    if (input.input.value.trim() === "") {
+      return;
+    }
+    if (!parsed.ok) {
+      input.problem.textContent = copy.problems.address(parsed.problem);
+      return;
+    }
+    const comparison = compareAddresses(parsed.value, shown);
+    outcome.append(
+      el(
+        "div",
+        {},
+        el("p", {}, comparison.same ? copy.verdict.compareSame : copy.verdict.compareDifferent),
+        !comparison.same && addressBlock(parsed.value, comparison.differingIndexes),
+        !comparison.same &&
+          comparison.lookAlike &&
+          el("p", { class: "warning" }, copy.verdict.lookAlike),
+      ),
+    );
+  });
+  return el("div", {}, input.wrapper, outcome);
+}
+
+/** Draws the verdict card for one answer. */
+export function renderVerdict(verdict: Verdict, challenge: Challenge): HTMLElement {
+  const card = el("section", {
+    class: `verdict ${verdict.kind}`,
+    "data-testid": "verdict",
+    "data-kind": verdict.kind,
+  });
+  switch (verdict.kind) {
+    case "signed":
+      card.append(
+        el("h2", {}, checkIcon(), copy.verdict.signed),
+        addressBlock(verdict.address),
+        copyButton(copy.verdict.copyAddress, verdict.address),
+        el("p", { class: "caveat" }, copy.verdict.caveat),
+        el(
+          "details",
+          {},
+          el("summary", {}, copy.verdict.expertsHeading),
+          el("p", {}, copy.verdict.expertsIssued(formatWhen(challenge.createdAt))),
+        ),
+      );
+      break;
+    case "answered":
+      card.append(
+        el("h2", {}, copy.verdict.answered),
+        addressBlock(verdict.address),
+        copyButton(copy.verdict.copyAddress, verdict.address),
+        el("p", { class: "caveat" }, copy.verdict.caveat),
+        compareBox(verdict.address),
+      );
+      break;
+    case "other-wallet": {
+      const comparison = compareAddresses(verdict.expected, verdict.actual);
+      card.append(
+        el("h2", {}, copy.verdict.otherWallet),
+        el("p", {}, copy.verdict.asked),
+        addressBlock(verdict.expected, comparison.differingIndexes),
+        el("p", {}, copy.verdict.signedBy),
+        addressBlock(verdict.actual, comparison.differingIndexes),
+        el("p", { class: "warning" }, verdict.lookAlike ? copy.verdict.lookAlike : ""),
+      );
+      break;
+    }
+    case "late":
+      card.append(el("h2", {}, copy.verdict.late));
+      break;
+    case "notice":
+      card.append(el("p", {}, copy.verdict.notice(verdict.reason)));
+      break;
+    case "unchecked":
+      card.append(el("p", {}, copy.verdict.unchecked), el("p", {}, copy.verdict.uncheckedHelp));
+      break;
+    case "unreadable":
+      card.append(el("p", {}, copy.verdict.unreadable), el("p", {}, copy.link.openElsewhere));
+      break;
+    case "newer-version":
+      card.append(el("p", {}, copy.verdict.newerVersion));
+      break;
+  }
+  return card;
+}
+
+function showWaitingPage(root: HTMLElement, challenge: Challenge, secret: Uint8Array): void {
+  const idHex = toHex(challenge.requestId);
+  const privateCode = loadPrivateCode(idHex) ?? encodeLink({ type: "private", challenge, secret });
+  const origin = location.origin;
+  const signerLink = `${origin}${withFragment(ROUTES.sign, encodeLink({ type: "challenge", challenge }))}`;
+  const privateLink = `${origin}${withFragment(ROUTES.request, privateCode)}`;
+
+  const result = el("div", { "aria-live": "polite", "data-testid": "result" });
+  let uncheckedCount = 0;
+  const uncheckedNote = el("p", { class: "hint", "data-testid": "unchecked-count" });
+  const showVerdict = (verdict: Verdict): void => {
+    if (verdict.kind === "unchecked" || verdict.kind === "unreadable") {
+      uncheckedCount += 1;
+      uncheckedNote.textContent = copy.waiting.unchecked(uncheckedCount);
+      return;
+    }
+    saveVerdict(idHex, verdict);
+    result.replaceChildren(renderVerdict(verdict, challenge));
+  };
+
+  const stored = loadVerdict(idHex);
+  if (stored !== null) {
+    result.append(renderVerdict(stored, challenge));
+  }
+
+  const paste = field(copy.waiting.pasteLabel, "answer", "", {
+    placeholder: copy.waiting.pastePlaceholder,
+  });
+  const checkAnswer = async (): Promise<void> => {
+    paste.problem.textContent = "";
+    const judged = await judgeAnswerLink(paste.input.value, challenge, secret);
+    if ("message" in judged) {
+      paste.problem.textContent = judged.message;
+      return;
+    }
+    paste.input.value = "";
+    showVerdict(judged.verdict);
+  };
+
+  const qr = encodeQr(signerLink);
+  const sharePart =
+    typeof navigator.share === "function"
+      ? button(copy.waiting.share, () => {
+          void navigator.share({
+            text: copy.waiting.shareText(challenge.name, signerLink),
+          });
+        })
+      : null;
+
+  showPage(
+    root,
+    result,
+    el("h1", {}, copy.waiting.title),
+    el(
+      "p",
+      { class: "message", "data-testid": "share-text" },
+      copy.waiting.shareText(challenge.name, signerLink),
+    ),
+    el(
+      "div",
+      { class: "actions" },
+      sharePart,
+      copyButton(copy.waiting.copyLink, signerLink),
+      copyButton(copy.waiting.copyMessage, copy.waiting.shareText(challenge.name, signerLink)),
+    ),
+    qr.ok &&
+      el(
+        "div",
+        { class: "qr", "data-testid": "qr" },
+        qrSvg(qr.value),
+        el("p", { class: "hint" }, copy.waiting.qrCaption),
+      ),
+    el(
+      "div",
+      { class: "save" },
+      !storageIsAvailable() && el("p", { class: "warning", role: "alert" }, copy.waiting.notSaved),
+      copyButton(copy.waiting.savePrivate, privateLink),
+      el("p", { class: "hint" }, copy.waiting.saveWarning),
+    ),
+    uncheckedNote,
+    paste.wrapper,
+    button(copy.waiting.check, () => void checkAnswer(), { "data-testid": "check-answer" }),
+  );
+}

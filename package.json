@@ -11,10 +11,11 @@
     "typecheck": "tsc",
     "lint": "biome check .",
     "test": "vitest run",
-    "build": "vite build",
-    "test:e2e": "playwright test --pass-with-no-tests",
+    "build": "vite build && node scripts/check-build.mjs",
+    "test:e2e": "playwright test",
     "check:dependencies": "node scripts/check-dependencies.mjs && npm audit --audit-level=low",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e && npm run check:dependencies"
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e && npm run check:dependencies",
+    "dev": "vite"
   },
   "dependencies": {
     "@noble/curves": "2.4.0",
@@ -27,5 +28,9 @@
     "typescript": "6.0.3",
     "vite": "8.3.8",
     "vitest": "5.1.1"
+  },
+  "overrides": {
+    "@emnapi/core": "1.11.3",
+    "@emnapi/runtime": "1.11.3"
   }
 }
