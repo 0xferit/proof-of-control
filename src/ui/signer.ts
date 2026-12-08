@@ -33,7 +33,6 @@ import {
 } from "../protocol";
 import { postAnswer } from "../relay/client";
 import {
-  detectInAppBrowser,
   discoverWallets,
   isPhoneOrTablet,
   type WalletInfo,
@@ -43,7 +42,6 @@ import {
 import { fetchZk, type Zk } from "../zk";
 import { copy } from "./copy";
 import { addressBlock, button, copyButton, el, showPage } from "./dom";
-import { encodeQr, qrSvg } from "./qr";
 import { formatWhen, siteOfPage } from "./requester";
 
 const COINBASE_RDNS = "com.coinbase.wallet";
@@ -167,25 +165,11 @@ function showIntro(session: Session): void {
 function showReachingWallet(session: Session): void {
   const { root, challenge } = session;
   const here = location.href;
-  const inApp = detectInAppBrowser(navigator.userAgent);
-  const onPhone = matchMedia("(pointer: coarse)").matches;
-  const qr = encodeQr(here);
   showPage(
     root,
     el("h1", {}, copy.sign.reachTitle),
-    el(
-      "div",
-      { "data-testid": "reach" },
-      el(
-        "p",
-        {},
-        inApp ? copy.sign.reachInApp : onPhone ? copy.sign.reachPhone : copy.sign.reachComputer,
-      ),
-    ),
+    el("div", { "data-testid": "reach" }, el("p", {}, copy.sign.reachComputer)),
     copyButton(copy.waiting.copyLink, here),
-    !onPhone &&
-      qr.ok &&
-      el("div", { class: "qr" }, qrSvg(qr.value), el("p", { class: "hint" }, copy.sign.reachScan)),
     button(copy.sign.tryAgain, () => showIntro(session), { class: "secondary" }),
     el("p", { class: "hint" }, `${challenge.name}`),
   );

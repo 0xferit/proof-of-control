@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  detectInAppBrowser,
   discoverWallets,
   type Eip1193Provider,
   isPhoneOrTablet,
@@ -94,18 +93,6 @@ describe("discoverWallets", () => {
     expect(withLegacy).toHaveLength(1);
     expect(withLegacy[0]?.provider).toBe(legacy);
     expect(await discoverWallets(announcing([]), 5)).toEqual([]);
-  });
-});
-
-describe("detectInAppBrowser", () => {
-  it.each([
-    ["Mozilla/5.0 (iPhone) AppleWebKit Mobile MetaMaskMobile/7.1", "metamask"],
-    ["Mozilla/5.0 (Linux; Android 14) CoinbaseWallet/30.0", "coinbase"],
-    ["Mozilla/5.0 (iPhone) Trust/9.1", "trust"],
-    ["Mozilla/5.0 (iPhone) Mobile/15E148 Instagram 300.0", "other-app"],
-    ["Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/130.0 Safari/537.36", null],
-  ])("reads %s as %s", (userAgent, expected) => {
-    expect(detectInAppBrowser(userAgent)).toBe(expected);
   });
 });
 

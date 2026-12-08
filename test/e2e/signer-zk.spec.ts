@@ -109,3 +109,15 @@ test("a waiting page that cannot load the checker says so for a relayed proof", 
   });
   await expect(page.getByTestId("verdict")).toHaveCount(0);
 });
+
+test("the no-wallet page sends the signer to another browser on a computer, not to a phone", async ({
+  browser,
+}) => {
+  const { link } = newRequest();
+  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
+  await signer.page.getByRole("button", { name: "I don't have my wallet on this device" }).click();
+  await expect(signer.page.getByTestId("reach")).toContainText(
+    "open it in a browser on a computer",
+  );
+  await expect(signer.page.locator(".qr")).toHaveCount(0);
+});

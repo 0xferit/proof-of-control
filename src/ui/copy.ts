@@ -204,11 +204,8 @@ export const copy = {
     useComputer:
       "Answering needs a computer: preparing the proof takes more than a phone or tablet can do. Copy this link and open it in a browser on a computer that has your wallet.",
     reachTitle: "Open this link where your wallet is",
-    reachComputer: "Is your wallet in another browser? Copy this link and open it there.",
-    reachPhone:
-      "Use the app that already holds this wallet. A new wallet will not work. Open the app, find its Browser, and paste this link.",
-    reachInApp: "Tap the menu, then Open in browser.",
-    reachScan: "Or scan this code with your phone.",
+    reachComputer:
+      "Is your wallet in another browser or on another computer? Copy this link and open it in a browser on a computer that has your wallet.",
     passkey: "Wallets made with a passkey cannot be checked here yet.",
     chooseWallet: "Which wallet do you want to use?",
     wrongAccountTitle: "Your wallet is using a different account",
