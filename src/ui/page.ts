@@ -14,22 +14,23 @@ function howItWorks(): HTMLDialogElement {
       button(copy.how.close, () => dialog.close(), { class: "secondary" }),
     ),
     el("p", {}, copy.how.lead),
-    el(
-      "div",
-      { class: "how-body" },
-      howDiagram(steps),
-      el(
-        "ol",
-        {},
-        ...steps.map((step) => el("li", {}, el("strong", {}, step.name), el("p", {}, step.detail))),
-      ),
-    ),
+    el("figure", { "aria-hidden": "true" }, howDiagram(steps)),
     el(
       "p",
       {},
       copy.how.limits,
       " ",
       el("a", { href: SOURCE_REPOSITORY, rel: "noreferrer" }, copy.how.source),
+    ),
+    el(
+      "details",
+      {},
+      el("summary", {}, copy.how.details),
+      el(
+        "ol",
+        {},
+        ...steps.map((step) => el("li", {}, el("strong", {}, step.name), el("p", {}, step.detail))),
+      ),
     ),
   );
   return dialog;

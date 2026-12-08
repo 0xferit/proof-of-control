@@ -5,164 +5,196 @@ type Person = HowStep["by"];
 type Sent = NonNullable<HowStep["sends"]>;
 type Numbered = HowStep & { number: number };
 
-const WIDTH = 360;
-const PANEL_RADIUS = 10;
-const PANEL_PADDING = 14;
-const TITLE_Y = 22;
-const FIRST_MARKER_Y = 50;
-const MARKER_RADIUS = 11;
+const WIDTH = 420;
+const BAND_RADIUS = 12;
+const BAND_PADDING = 16;
+const TITLE_Y = 26;
+const SCENE_Y = 74;
+const CAPTION_Y = 112;
+const LINE_GAP = 15;
 const TEXT_DROP = 4;
-const LINE_GAP = 16;
-const ROW_GAP = 30;
-const LABEL_GAP = 20;
-const TRAVEL_HEIGHT = 108;
-const PACKAGE_WIDTH = 164;
-const PACKAGE_HEIGHT = 44;
+const MARKER_RADIUS = 9;
+const MARKER_OFFSET = { x: -44, y: -22 };
+const ROAD_HEIGHT = 128;
+const ROAD_CAPTION_GAP = 30;
+const CHEST_ALONG_ROAD = 0.36;
 const ARROW_LENGTH = 9;
 const ARROW_HALF_WIDTH = 4.5;
-const GLYPH_INSET = 12;
-const STAYS_HEIGHT = 28;
-const KEY_GLYPH = "M8 5a4 4 0 1 1-8 0a4 4 0 0 1 8 0zh11m-3 0v4m-4-4v3";
-const KEY_GLYPH_HEIGHT = 10;
-const LOCK_GLYPH = "M1 6h10v8h-10zM3 6V4a3 3 0 0 1 6 0v2";
-const LOCK_GLYPH_HEIGHT = 14;
+const STAYS_HEIGHT = 30;
 
-function glyph(x: number, middleY: number, height: number, ...shapes: SVGElement[]): SVGElement {
-  return svg(
-    "g",
-    { transform: `translate(${x} ${middleY - height / 2})`, class: "glyph" },
-    ...shapes,
-  );
+const KEY = "M-6 0a8 8 0 1 1-16 0a8 8 0 0 1 16 0zh28m-6 0v8m-8-8v6";
+const WALLET = {
+  body: { x: -30, y: -13, width: 38, height: 27, rx: 5 },
+  flap: "M8 -4h-9a4.5 4.5 0 0 0 0 9h9",
+  pen: "M8 12c3-9 6 9 9 0s5-8 8 0 5 5 7-3",
+};
+const SIGNATURE = "M-42 3c3-13 6 13 9 0s6-12 9 0 6 11 9 0 5-6 8-3";
+const STRIKE = { x: -36, y: -3, width: 22, height: 6, rx: 1.5 };
+const BECOMES = "M-2 0h10m-4-4l4 4-4 4";
+const SHEET = {
+  page: { x: -10, y: -14, width: 20, height: 28, rx: 2 },
+  lines: "M-6 -7h12M-6 -1h12M-6 5h7",
+  check: "M-5 1l4 4 7-9",
+};
+const CHEST_HINGE = { x: -20, y: -2 };
+const CHEST = {
+  body: { ...CHEST_HINGE, width: 40, height: 19, rx: 2.5 },
+  lid: `M${CHEST_HINGE.x} ${CHEST_HINGE.y}v-5a9 9 0 0 1 9-9h22a9 9 0 0 1 9 9v5z`,
+  raised: `rotate(-32 ${CHEST_HINGE.x} ${CHEST_HINGE.y})`,
+  padlock: { x: -3.5, y: -6, width: 7, height: 8, rx: 1.5 },
+};
+const SHEET_IN_CHEST = { x: 0, y: -14 };
+const SHEET_BESIDE = { x: 16, y: 0 };
+
+function at(x: number, y: number, ...shapes: SVGElement[]): SVGElement {
+  return svg("g", { transform: `translate(${x} ${y})` }, ...shapes);
 }
 
-function keyGlyph(x: number, middleY: number): SVGElement {
-  return glyph(x, middleY, KEY_GLYPH_HEIGHT, svg("path", { d: KEY_GLYPH }));
-}
-
-function lockGlyph(x: number, middleY: number): SVGElement {
-  return glyph(x, middleY, LOCK_GLYPH_HEIGHT, svg("path", { d: LOCK_GLYPH }));
-}
-
-function marker(x: number, y: number, number: number): SVGElement[] {
+function sheet(checked: boolean): SVGElement[] {
   return [
-    svg("circle", { cx: x, cy: y, r: MARKER_RADIUS, class: "marker" }),
-    svg("text", { x, y: y + TEXT_DROP, "text-anchor": "middle", class: "number" }, String(number)),
+    svg("rect", { ...SHEET.page, class: "sheet" }),
+    checked
+      ? svg("path", { d: SHEET.check, class: "check-mark" })
+      : svg("path", { d: SHEET.lines, class: "ink" }),
   ];
 }
+
+function chestLid(open: boolean): SVGElement {
+  return svg("path", { d: CHEST.lid, class: "wood", ...(open ? { transform: CHEST.raised } : {}) });
+}
+
+function chestBody(): SVGElement {
+  return svg("rect", { ...CHEST.body, class: "wood" });
+}
+
+function travellingChest(state: Sent["chest"]): SVGElement[] {
+  return state === "open"
+    ? [chestLid(true), chestBody()]
+    : [chestLid(false), chestBody(), svg("rect", { ...CHEST.padlock, class: "padlock" })];
+}
+
+const SCENES: Record<HowStep["scene"], () => SVGElement[]> = {
+  key: () => [svg("path", { d: KEY, class: "key" })],
+  sign: () => [
+    svg("rect", { ...WALLET.body, class: "leather" }),
+    svg("path", { d: WALLET.flap, class: "leather" }),
+    svg("path", { d: WALLET.pen, class: "ink" }),
+  ],
+  prove: () => [
+    svg("path", { d: SIGNATURE, class: "ink" }),
+    svg("rect", { ...STRIKE, class: "strike" }),
+    svg("path", { d: BECOMES, class: "ink" }),
+    at(SHEET_BESIDE.x + SHEET.page.width / 2, SHEET_BESIDE.y, ...sheet(false)),
+  ],
+  pack: () => [
+    chestLid(true),
+    at(SHEET_IN_CHEST.x, SHEET_IN_CHEST.y, ...sheet(false)),
+    chestBody(),
+  ],
+  open: () => [chestLid(true), at(SHEET_IN_CHEST.x, SHEET_IN_CHEST.y, ...sheet(true)), chestBody()],
+};
 
 function lines(x: number, y: number, anchor: string, texts: readonly string[]): SVGElement[] {
   return texts.map((text, index) =>
-    svg("text", { x, y: y + TEXT_DROP + index * LINE_GAP, "text-anchor": anchor }, text),
+    svg("text", { x, y: y + index * LINE_GAP, "text-anchor": anchor }, text),
   );
 }
 
-function panel(person: Person, top: number, height: number): SVGElement[] {
+function band(person: Person, top: number, height: number): SVGElement[] {
   const { name, role } = copy.how.people[person];
   return [
-    svg("rect", { x: 0, y: top, width: WIDTH, height, rx: PANEL_RADIUS, class: "panel" }),
-    svg("text", { x: PANEL_PADDING, y: top + TITLE_Y, class: "name" }, name),
-    svg("text", { x: WIDTH - PANEL_PADDING, y: top + TITLE_Y, "text-anchor": "end" }, role),
+    svg("rect", { x: 0, y: top, width: WIDTH, height, rx: BAND_RADIUS, class: "band" }),
+    svg("text", { x: BAND_PADDING, y: top + TITLE_Y, class: "name" }, name),
+    svg("text", { x: WIDTH - BAND_PADDING, y: top + TITLE_Y, "text-anchor": "end" }, role),
   ];
 }
 
-function travel(x: number, from: number, to: number, sent: Sent): SVGElement[] {
-  const middle = (from + to) / 2;
+function scene(step: Numbered, x: number, top: number): SVGElement[] {
+  const marker = { x: x + MARKER_OFFSET.x, y: top + SCENE_Y + MARKER_OFFSET.y };
+  return [
+    at(x, top + SCENE_Y, ...SCENES[step.scene]()),
+    svg("circle", { cx: marker.x, cy: marker.y, r: MARKER_RADIUS, class: "marker" }),
+    svg(
+      "text",
+      { x: marker.x, y: marker.y + TEXT_DROP, "text-anchor": "middle", class: "number" },
+      String(step.number),
+    ),
+    ...lines(x, top + CAPTION_Y, "middle", step.sketch),
+  ];
+}
+
+function road(x: number, from: number, to: number, sent: Sent): SVGElement[] {
+  const chestY = from + (to - from) * CHEST_ALONG_ROAD;
   const back = Math.sign(from - to) * ARROW_LENGTH;
-  const left = x - PACKAGE_WIDTH / 2;
+  const inward = Math.sign(WIDTH / 2 - x);
   return [
     svg("line", { x1: x, y1: from, x2: x, y2: to, class: "flow" }),
     svg("path", {
       d: `M${x} ${to}l${-ARROW_HALF_WIDTH} ${back}h${2 * ARROW_HALF_WIDTH}z`,
       class: "flow-head",
     }),
-    svg("rect", {
-      x: left,
-      y: middle - PACKAGE_HEIGHT / 2,
-      width: PACKAGE_WIDTH,
-      height: PACKAGE_HEIGHT,
-      rx: PANEL_RADIUS,
-      class: "package",
-    }),
-    ...(sent.locked ? [lockGlyph(left + GLYPH_INSET, middle - LINE_GAP / 2)] : []),
-    svg(
-      "text",
-      { x, y: middle - LINE_GAP / 2 + TEXT_DROP, "text-anchor": "middle", class: "name" },
-      sent.what,
-    ),
-    svg(
-      "text",
-      { x, y: middle + LINE_GAP / 2 + TEXT_DROP, "text-anchor": "middle", class: "small" },
+    at(x, chestY, svg("g", { class: `trip ${sent.chest}` }, ...travellingChest(sent.chest))),
+    ...lines(
+      x + inward * ROAD_CAPTION_GAP,
+      chestY - ((sent.how.length - 1) * LINE_GAP) / 2 + TEXT_DROP,
+      inward > 0 ? "start" : "end",
       sent.how,
     ),
   ];
 }
 
 /**
- * The exchange as two boxes, the requester's side above the signer's, with what travels between
- * them drawn as packages. The requester's steps sit side by side, so the link leaves under the
- * first and the reply arrives under the next. The list beside the picture gives the full
- * account, so the picture is hidden from screen readers.
+ * The exchange as a sheet of drawn steps: the verifier's side above the prover's, each step a
+ * small scene, and the chest travelling between them. Each side's steps sit side by side, so
+ * the open chest leaves under the verifier's first step and the locked one arrives under the
+ * next. The detailed list gives the full account, so the picture is hidden from screen readers.
  */
 export function howDiagram(steps: readonly HowStep[]): SVGSVGElement {
   const numbered: Numbered[] = steps.map((step, index) => ({ ...step, number: index + 1 }));
-  const requesterSteps = numbered.filter((step) => step.by === "requester");
-  const signerSteps = numbered.filter((step) => step.by === "signer");
-  const columnX = (step: Numbered) =>
-    (WIDTH * (requesterSteps.indexOf(step) + 1 / 2)) / requesterSteps.length;
+  const stepsOf = (person: Person) => numbered.filter((step) => step.by === person);
+  const columnX = (step: Numbered) => {
+    const beside = stepsOf(step.by);
+    return (WIDTH * (beside.indexOf(step) + 1 / 2)) / beside.length;
+  };
+  const captionLines = Math.max(0, ...numbered.map((step) => step.sketch.length));
+  const bandHeight = CAPTION_Y + captionLines * LINE_GAP;
+  const proverTop = bandHeight + ROAD_HEIGHT;
+  const staysTop = proverTop + bandHeight;
+  const height = staysTop + STAYS_HEIGHT + BAND_PADDING;
+  const bandTop: Record<Person, number> = { requester: 0, signer: proverTop };
 
-  const tallestSketch = Math.max(0, ...requesterSteps.map((step) => step.sketch.length));
-  const requesterHeight = FIRST_MARKER_Y + MARKER_RADIUS + tallestSketch * LINE_GAP + PANEL_PADDING;
-  const signerTop = requesterHeight + TRAVEL_HEIGHT;
-  const signerRowY = (row: number) => signerTop + FIRST_MARKER_Y + row * ROW_GAP;
-  const staysTop = signerRowY(signerSteps.length - 1) + MARKER_RADIUS + PANEL_PADDING;
-  const height = staysTop + STAYS_HEIGHT + PANEL_PADDING;
-
-  const travels = numbered.flatMap((step, index) => {
+  const roads = numbered.flatMap((step, index) => {
     if (!step.sends) {
       return [];
     }
-    const atRequester =
+    const atVerifier =
       step.by === "requester"
         ? step
-        : (numbered.slice(index).find((later) => later.by === "requester") ?? requesterSteps[0]);
-    const x = atRequester ? columnX(atRequester) : WIDTH / 2;
+        : numbered.slice(index).find((later) => later.by === "requester");
+    const x = atVerifier ? columnX(atVerifier) : WIDTH / 2;
     return step.by === "requester"
-      ? travel(x, requesterHeight, signerTop, step.sends)
-      : travel(x, signerTop, requesterHeight, step.sends);
+      ? road(x, bandHeight, proverTop, step.sends)
+      : road(x, proverTop, bandHeight, step.sends);
   });
 
   return svg(
     "svg",
-    { viewBox: `0 0 ${WIDTH} ${height}`, class: "how-diagram", "aria-hidden": "true" },
-    ...panel("requester", 0, requesterHeight),
-    ...panel("signer", signerTop, height - signerTop),
-    ...travels,
-    ...requesterSteps.flatMap((step) => [
-      ...marker(columnX(step), FIRST_MARKER_Y, step.number),
-      ...(step.key ? [keyGlyph(columnX(step) + LABEL_GAP, FIRST_MARKER_Y)] : []),
-      ...lines(columnX(step), FIRST_MARKER_Y + MARKER_RADIUS + LINE_GAP, "middle", step.sketch),
-    ]),
-    ...signerSteps.flatMap((step, row) => {
-      const y = signerRowY(row);
-      const x = PANEL_PADDING + MARKER_RADIUS;
-      return [...marker(x, y, step.number), ...lines(x + LABEL_GAP, y, "start", step.sketch)];
-    }),
+    { viewBox: `0 0 ${WIDTH} ${height}`, class: "how-diagram" },
+    ...band("requester", bandTop.requester, bandHeight),
+    ...band("signer", bandTop.signer, height - bandTop.signer),
+    ...roads,
+    ...numbered.flatMap((step) => scene(step, columnX(step), bandTop[step.by])),
     svg("rect", {
-      x: PANEL_PADDING,
+      x: BAND_PADDING,
       y: staysTop,
-      width: WIDTH - 2 * PANEL_PADDING,
+      width: WIDTH - 2 * BAND_PADDING,
       height: STAYS_HEIGHT,
-      rx: PANEL_RADIUS,
+      rx: BAND_RADIUS,
       class: "stays",
     }),
     svg(
       "text",
-      {
-        x: WIDTH / 2,
-        y: staysTop + STAYS_HEIGHT / 2 + TEXT_DROP,
-        "text-anchor": "middle",
-        class: "small",
-      },
+      { x: WIDTH / 2, y: staysTop + STAYS_HEIGHT / 2 + TEXT_DROP, "text-anchor": "middle" },
       copy.how.stays,
     ),
   );

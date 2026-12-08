@@ -13,6 +13,7 @@
   --warn: #7a4300;
   --warn-bg: #fff1d6;
   --bad: #a11d2b;
+  --key: #a86a00;
   --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -38,6 +39,7 @@
     --warn: #ffc477;
     --warn-bg: #35280f;
     --bad: #ff9aa5;
+    --key: #f2b544;
   }
 }
 
@@ -624,10 +626,10 @@ summary {
 
 .how {
   --clearance: 2rem;
-  --diagram-width: 24rem;
-  max-width: min(64rem, calc(100% - var(--clearance)));
+  width: 33rem;
+  max-width: calc(100% - var(--clearance));
   max-height: calc(100% - var(--clearance));
-  padding: 1rem 1.5rem 0.5rem;
+  padding: 1rem 1.5rem 0.75rem;
   font-size: 0.95rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -655,37 +657,50 @@ summary {
   font: 650 1.35rem / 1.25 var(--serif);
 }
 
+.how > p {
+  margin: 0.4rem 0;
+}
+
+.how figure {
+  margin: 0.75rem 0;
+}
+
+.how details {
+  margin: 0.5rem 0;
+}
+
 .how ol {
-  margin: 0;
+  margin: 0.5rem 0 0;
   padding-left: 1.4rem;
+}
+
+.how li p {
+  margin: 0.1rem 0 0.6rem;
+  color: var(--muted);
 }
 
 .how-diagram {
   display: block;
   width: 100%;
-  max-width: var(--diagram-width);
-  margin: 0 auto 1rem;
-  font: 12.5px var(--sans);
+  font: 12px var(--sans);
   fill: var(--muted);
 }
 
-.how-diagram .panel {
+.how-diagram .band {
   fill: var(--tint);
   stroke: var(--line);
 }
 
 .how-diagram .name {
-  font-weight: 650;
+  font: 650 15px var(--serif);
   fill: var(--fg);
-}
-
-.how-diagram .small {
-  font-size: 11px;
 }
 
 .how-diagram .flow {
   stroke: var(--accent);
   stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
 }
 
 .how-diagram .flow-head,
@@ -695,20 +710,58 @@ summary {
 
 .how-diagram .number {
   font-weight: 650;
+  font-size: 11px;
   fill: var(--accent-fg);
 }
 
-.how-diagram .package {
-  fill: var(--card);
-  stroke: var(--accent);
+.how-diagram .key,
+.how-diagram .ink,
+.how-diagram .check-mark {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.how-diagram .key {
+  stroke: var(--key);
+  stroke-width: 3;
+}
+
+.how-diagram .ink {
+  stroke: var(--fg);
   stroke-width: 1.5;
 }
 
-.how-diagram .glyph {
-  fill: none;
+.how-diagram .check-mark {
+  stroke: var(--good);
+  stroke-width: 2.6;
+}
+
+.how-diagram .wood {
+  fill: color-mix(in srgb, var(--key) 24%, var(--card));
+  stroke: var(--key);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.how-diagram .leather {
+  fill: var(--card);
   stroke: var(--accent);
   stroke-width: 1.6;
-  stroke-linecap: round;
+}
+
+.how-diagram .sheet {
+  fill: var(--card);
+  stroke: var(--fg);
+  stroke-width: 1.1;
+}
+
+.how-diagram .padlock {
+  fill: var(--key);
+}
+
+.how-diagram .strike {
+  fill: var(--fg);
 }
 
 .how-diagram .stays {
@@ -717,23 +770,31 @@ summary {
   stroke-dasharray: 3 4;
 }
 
-.how li p {
-  margin: 0.1rem 0 0.6rem;
-  color: var(--muted);
+.how[open] .trip {
+  --trip: 44px;
+  --trip-from: calc(-1 * var(--trip));
+  animation: trip 0.9s 0.25s ease-out backwards;
+}
+
+.how[open] .trip.locked {
+  --trip-from: var(--trip);
+  animation-delay: 1.25s;
+}
+
+@keyframes trip {
+  from {
+    opacity: 0;
+    transform: translateY(var(--trip-from));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .how[open] .trip {
+    animation: none;
+  }
 }
 
 @media (min-width: 62rem) {
-  .how-body {
-    display: grid;
-    grid-template-columns: var(--diagram-width) 1fr;
-    gap: 2rem;
-    align-items: center;
-  }
-
-  .how-diagram {
-    margin-bottom: 0;
-  }
-
   .page:has(.split) {
     max-width: 68rem;
   }
