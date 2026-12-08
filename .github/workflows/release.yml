@@ -1,6 +1,8 @@
 name: Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,8 +14,44 @@ env:
   ARTIFACT: local-app
 
 jobs:
-  verify:
+  version:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      ref: ${{ steps.tag.outputs.ref }}
+      untagged: ${{ steps.tag.outputs.untagged }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for a tag of the package version
+        id: tag
+        env:
+          NO_MATCHING_REF: 2
+        run: |
+          TAG="v$(node -p 'require("./package.json").version')"
+          REF="refs/tags/$TAG"
+          {
+            echo "tag=$TAG"
+            echo "ref=$REF"
+          } >> "$GITHUB_OUTPUT"
+          lookup=0
+          git ls-remote --exit-code --tags origin "$REF" > /dev/null || lookup=$?
+          if [ "$lookup" -eq 0 ]; then
+            echo "::notice::$TAG already exists; raise the version in package.json to release again."
+            echo "untagged=false" >> "$GITHUB_OUTPUT"
+          elif [ "$lookup" -eq "$NO_MATCHING_REF" ]; then
+            echo "untagged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Could not look up $TAG (git ls-remote exited $lookup)." >&2
+            exit "$lookup"
+          fi
+
+  verify:
+    needs: version
+    if: needs.version.outputs.untagged == 'true'
     uses: ./.github/workflows/ci.yml
 
   build:
@@ -23,7 +61,6 @@ jobs:
     env:
       CHECKSUM_FILE: first.sha256
     outputs:
-      version: ${{ steps.app.outputs.version }}
       sha256: ${{ steps.app.outputs.sha256 }}
       file: ${{ steps.app.outputs.file }}
     steps:
@@ -40,7 +77,6 @@ jobs:
           npm run build:local
           sha256sum --check "$CHECKSUM_FILE"
           {
-            echo "version=v$(node -p 'require("./package.json").version')"
             echo "sha256=$(cut -d' ' -f1 "$CHECKSUM_FILE")"
             echo "file=$(basename "$LOCAL_APP")"
           } >> "$GITHUB_OUTPUT"
@@ -52,7 +88,7 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -64,15 +100,17 @@ jobs:
       - name: Check and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.tag }}
+          TAG_REF: ${{ needs.version.outputs.ref }}
           SHA256: ${{ needs.build.outputs.sha256 }}
           FILE: ${{ needs.build.outputs.file }}
         run: |
           echo "$SHA256  $FILE" | sha256sum --check
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --silent 2>/dev/null; then
-            echo "Tag $VERSION already exists; raise the version in package.json first." >&2
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=$TAG_REF" -f "sha=$GITHUB_SHA" > /dev/null
+          if ! gh release create "$VERSION" "$FILE" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$VERSION" \
+            --notes "SHA-256 of $FILE: $SHA256"; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/$TAG_REF"
             exit 1
           fi
-          gh release create "$VERSION" "$FILE" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "$VERSION" \
-            --notes "SHA-256 of $FILE: $SHA256"

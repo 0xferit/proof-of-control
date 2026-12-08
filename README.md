@@ -46,7 +46,7 @@ One-time setup:
 
 1. Create a Cloudflare API token with the Workers Scripts edit permission on the account, and note the account id.
 2. In the GitHub repository create an environment named `production` holding the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and restrict its deployment branches to `main`. Only that environment rule protects the token, since any branch can edit its own workflow copy.
-3. Run the `Deploy` workflow manually from `main`: it runs the `CI` workflow first, and only its deploy job sees the secrets.
+3. Push to `main`: the `Deploy` workflow runs the `CI` workflow first, and only its deploy job sees the secrets. `Release` publishes the local app when `package.json` has a version with no tag yet.
 
 To deploy from a machine: `npm run build`, then `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run deploy`. `node scripts/deploy.mjs --dry-run` prints the plan without calling Cloudflare.
 
@@ -54,7 +54,7 @@ A limit on requests across all mailboxes needs a firewall rule on a zone, which 
 
 ## Status
 
-Both return paths are built and tested, and the site is live at https://wallet-proof.0xferit.workers.dev. Local mode is built and tested; its first release waits for the Release workflow. It has no custom domain yet, so there is no limit across all mailboxes.
+Both return paths are built and tested, and the site is live at https://wallet-proof.0xferit.workers.dev. Local mode is released. It has no custom domain yet, so there is no limit across all mailboxes.
 
 ## Licence
 
