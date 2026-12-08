@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, BrowserType, Page } from "@playwright/test";
 import { OCTET_STREAM_MEDIA_TYPE } from "../../src/media-types";
 import type { Address } from "../../src/protocol";
 import { KEY_A } from "./fixtures";
@@ -10,6 +10,18 @@ export const NAME = "Alice's Bakery";
 
 /** Every request for a WebAssembly module, for tests that make the module fail to load. */
 export const WASM_REQUESTS = /\.wasm$/;
+
+const WASM_PAGE_BYTES = 64 * 1024;
+const LOW_MEMORY_BYTES = 100 * 1024 * 1024;
+
+/**
+ * A Chromium whose WebAssembly memory stops at LOW_MEMORY_BYTES, below what verifying a proof
+ * needs, as on a phone short of memory: the real module loads, then traps while verifying. Close it when done.
+ */
+export function lowMemoryBrowser(chromium: BrowserType): Promise<Browser> {
+  const pages = LOW_MEMORY_BYTES / WASM_PAGE_BYTES;
+  return chromium.launch({ args: [`--js-flags=--wasm-max-mem-pages=${pages}`] });
+}
 
 /** How long a signer page may take to prove a signature before a test gives up on it. */
 export const PROVING_WAIT_MS = 30_000;

@@ -13,7 +13,14 @@ import {
 import { mailboxPath } from "../../src/relay/contract";
 import { ROUTES, withFragment } from "../../src/ui/routes";
 import { KEY_A } from "../support/fixtures";
-import { createRequest, NAME, PROVING_WAIT_MS, signerPage, WASM_REQUESTS } from "../support/flows";
+import {
+  createRequest,
+  lowMemoryBrowser,
+  NAME,
+  PROVING_WAIT_MS,
+  signerPage,
+  WASM_REQUESTS,
+} from "../support/flows";
 import { addressOfKey, signPersonalMessage, uncompressedPublicKey } from "../support/sign";
 import { RELAY_SITE } from "../support/site";
 import { installTestWallet } from "../support/test-wallet";
@@ -104,9 +111,12 @@ test("a waiting page that cannot load the checker says so for a relayed proof", 
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: PROVING_WAIT_MS });
-  await expect(page.getByTestId("checker-problem")).toContainText("could not load the checker", {
-    timeout: PROVING_WAIT_MS,
-  });
+  await expect(page.getByTestId("checker-problem")).toContainText(
+    "could not load or run the checker",
+    {
+      timeout: PROVING_WAIT_MS,
+    },
+  );
   await expect(page.getByTestId("verdict")).toHaveCount(0);
 });
 
@@ -120,4 +130,26 @@ test("the no-wallet page sends the signer to another browser on a computer, not 
     "open it in a browser on a computer",
   );
   await expect(signer.page.locator(".qr")).toHaveCount(0);
+});
+
+test("a checker that runs out of memory verifying a relayed proof says so", async ({
+  browser,
+  playwright,
+  baseURL,
+}) => {
+  const lowMemory = await lowMemoryBrowser(playwright.chromium);
+  try {
+    const page = await (await lowMemory.newContext({ baseURL })).newPage();
+    const link = await createRequest(page);
+    const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
+    await signer.page.getByTestId("continue").click();
+    await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: PROVING_WAIT_MS });
+    await expect(page.getByTestId("checker-problem")).toContainText(
+      "could not load or run the checker",
+      { timeout: PROVING_WAIT_MS },
+    );
+    await expect(page.getByTestId("verdict")).toHaveCount(0);
+  } finally {
+    await lowMemory.close();
+  }
 });

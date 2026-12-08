@@ -102,7 +102,7 @@ export const copy = {
     title: "Send them this link",
     verifying: "Checking their answer.",
     cannotVerify:
-      "This browser could not load the checker for their answer. Open this page in an up-to-date desktop browser.",
+      "This browser could not load or run the checker for their answer. Open this page in an up-to-date desktop browser.",
     shareText: (name: string, link: string) => `${askLine(name)} ${openLine(link)}`,
     shareTextLocal: (name: string, link: string, releases: string, sha256: string | null) =>
       `${askLine(name)} First start the ${APP_NAME} local app (get it at ${releases}${sha256 === null ? "" : `; its SHA-256 should be ${sha256}`}). ${openLine(link)} Then send back the answer file it gives you.`,

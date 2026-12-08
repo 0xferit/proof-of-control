@@ -355,10 +355,13 @@ async function judgeEnvelope(
   }
   zkLoading ??= fetchZk();
   const zk = await zkLoading;
-  if (zk === null) {
-    zkLoading = undefined;
+  if (zk !== null) {
+    try {
+      return verifyAnswer(challenge, opened.value, site, observedAt, zk.verify);
+    } catch {}
   }
-  return zk === null ? null : verifyAnswer(challenge, opened.value, site, observedAt, zk.verify);
+  zkLoading = undefined;
+  return null;
 }
 
 function compareBox(shown: Address): HTMLElement {

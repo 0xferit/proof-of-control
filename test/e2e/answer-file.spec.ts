@@ -23,6 +23,7 @@ import {
   chooseAnswerFile,
   createRequest,
   downloadAnswerFile,
+  lowMemoryBrowser,
   NAME,
   signAndDownload,
   signerPage,
@@ -358,7 +359,9 @@ test("31. a waiting page that cannot load the checker says so for a proof and st
   await page.goto(withFragment(ROUTES.request, request.privateCode));
   await page.getByRole("button", { name: "Yes" }).click();
   await chooseAnswerFile(page, await craftedAnswerFile(request.challenge, KEY_A));
-  await expect(page.getByTestId("answer-file-problem")).toContainText("could not load the checker");
+  await expect(page.getByTestId("answer-file-problem")).toContainText(
+    "could not load or run the checker",
+  );
   await expect(page.getByTestId("verdict")).toHaveCount(0);
   const notice = await sealAnswer(request.challenge, { kind: "notice", reason: "cannot-connect" });
   await chooseAnswerFile(page, {
@@ -366,4 +369,24 @@ test("31. a waiting page that cannot load the checker says so for a proof and st
     buffer: Buffer.from(encodeAnswerFile(request.challenge.requestId, notice)),
   });
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "notice");
+});
+
+test("32. a checker that runs out of memory verifying a file says so instead of failing silently", async ({
+  playwright,
+  baseURL,
+}) => {
+  const request = await craftedRequest();
+  const lowMemory = await lowMemoryBrowser(playwright.chromium);
+  try {
+    const page = await (await lowMemory.newContext({ baseURL })).newPage();
+    await page.goto(withFragment(ROUTES.request, request.privateCode));
+    await page.getByRole("button", { name: "Yes" }).click();
+    await chooseAnswerFile(page, await craftedAnswerFile(request.challenge, KEY_A));
+    await expect(page.getByTestId("answer-file-problem")).toContainText(
+      "could not load or run the checker",
+    );
+    await expect(page.getByTestId("verdict")).toHaveCount(0);
+  } finally {
+    await lowMemory.close();
+  }
 });
