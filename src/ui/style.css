@@ -615,6 +615,54 @@ summary {
   }
 }
 
+.brand button {
+  min-height: 0;
+  margin: 0 0 0 auto;
+  padding: 0;
+  font: 500 0.9rem / 1 var(--sans);
+}
+
+.how {
+  --clearance: 2rem;
+  max-width: min(46rem, calc(100% - var(--clearance)));
+  max-height: calc(100% - var(--clearance));
+  padding: 1.25rem 1.5rem;
+  font-size: 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--fg);
+}
+
+.how::backdrop {
+  background: rgb(14 19 32 / 55%);
+}
+
+.how header {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.how header button {
+  margin: 0;
+}
+
+.how h2 {
+  margin: 0;
+  font: 650 1.35rem / 1.25 var(--serif);
+}
+
+.how ol {
+  padding-left: 1.4rem;
+}
+
+.how li p {
+  margin: 0.1rem 0 0.6rem;
+  color: var(--muted);
+}
+
 @media (min-width: 62rem) {
   .page:has(.split) {
     max-width: 68rem;

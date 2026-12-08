@@ -30,7 +30,6 @@ import {
   REQUEST_ID_HEX_CHARS,
   type ReplyFileProblem,
   readToken,
-  type Site,
   toHex,
   type Verdict,
   verifyReply,
@@ -46,6 +45,7 @@ import {
   field,
   redacted,
   showPage,
+  siteOfPage,
   split,
   stages,
 } from "./dom";
@@ -67,10 +67,6 @@ const RAW_INPUT_LENGTH_FACTOR = 2;
 const PREVIEW_CHAIN_ID = 1;
 const UNKNOWN_WALLET_ID = "unknown-wallet";
 const LIFETIME_ID = "lifetime";
-
-export function siteOfPage(): Site {
-  return { host: location.host, origin: location.origin };
-}
 
 export function formatWhen(unixSeconds: number): string {
   return new Intl.DateTimeFormat(undefined, {
