@@ -1,4 +1,4 @@
-import { HEX_PREFIX } from "../protocol";
+import { HEX_PREFIX, isLocalSite, type Site, SOURCE_REPOSITORY } from "../protocol";
 import { copy } from "./copy";
 
 export type Child = Node | string | false | null | undefined;
@@ -36,10 +36,50 @@ export function button(
   return node;
 }
 
+/** The site the page is served from, which the signed text names. */
+export function siteOfPage(): Site {
+  return { host: location.host, origin: location.origin };
+}
+
+function howItWorks(): HTMLDialogElement {
+  const dialog = el("dialog", { class: "how", "data-testid": "how" });
+  dialog.append(
+    el(
+      "header",
+      {},
+      el("h2", {}, copy.how.title),
+      button(copy.how.close, () => dialog.close(), { class: "secondary" }),
+    ),
+    el("p", {}, copy.how.lead),
+    el(
+      "ol",
+      {},
+      ...copy.how
+        .steps(isLocalSite(siteOfPage()))
+        .map((step) => el("li", {}, el("strong", {}, step.name), el("p", {}, step.detail))),
+    ),
+    el("p", {}, copy.how.limits),
+    el("a", { href: SOURCE_REPOSITORY, rel: "noreferrer" }, copy.how.source),
+  );
+  return dialog;
+}
+
 /** Replaces the page content with the shared header and the given children. */
 export function showPage(root: HTMLElement, ...children: Child[]): void {
+  const how = howItWorks();
   root.replaceChildren(
-    el("main", { class: "page" }, el("p", { class: "brand" }, copy.brand), ...children),
+    el(
+      "main",
+      { class: "page" },
+      el(
+        "p",
+        { class: "brand" },
+        copy.brand,
+        button(copy.how.open, () => how.showModal(), { class: "link", "data-testid": "how-open" }),
+      ),
+      ...children,
+      how,
+    ),
   );
 }
 

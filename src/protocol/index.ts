@@ -64,6 +64,7 @@ export {
   LOCAL_HOST,
   LOCAL_PORT,
   LOCAL_SITE,
+  SOURCE_REPOSITORY,
 } from "./sites";
 export { headline, messageToSign } from "./siwe";
 export { cleanText, type TextField, type TextProblem } from "./text";

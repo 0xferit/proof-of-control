@@ -404,3 +404,14 @@ test("31. the waiting page says it is checking while the checker loads", async (
   });
   await expect(page.getByTestId("verifying")).toBeEmpty();
 });
+
+test("32. the how-it-works dialog opens, names the relay and closes", async ({ page }) => {
+  await page.goto("/");
+  const how = page.getByTestId("how");
+  await expect(how).toBeHidden();
+  await page.getByTestId("how-open").click();
+  await expect(how.getByRole("listitem")).toHaveCount(5);
+  await expect(how).toContainText("sends it to the relay");
+  await how.getByRole("button").click();
+  await expect(how).toBeHidden();
+});

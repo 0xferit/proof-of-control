@@ -51,11 +51,12 @@ import {
   disclosure,
   el,
   showPage,
+  siteOfPage,
   split,
   stageNames,
   stages,
 } from "./dom";
-import { formatWhen, siteOfPage } from "./requester";
+import { formatWhen } from "./requester";
 
 const COINBASE_RDNS = "com.coinbase.wallet";
 const SHORT_ADDRESS_EDGE = 4;

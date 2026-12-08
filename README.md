@@ -33,6 +33,7 @@ For a request that no website, relay or Cloudflare can see, both people run the 
 1. Install Node 22.18 or later and download `wallet-proof-local.mjs` from the [releases](https://github.com/0xferit/proof-of-control/releases).
 2. Check it: `shasum -a 256 wallet-proof-local.mjs` must match the release notes and, for a signer, the hash in the requester's message. Or rebuild it from the release's tag (`git checkout v<version>`, then `npm ci && npm run build`); that build gives the same file and hash.
 3. Run the file with `node`, giving its path (the downloaded file, or the one the rebuild prints), and open the address it prints.
+4. The requester creates a link there and sends the message the page suggests. The signer opens the link in their own local app, signs, and sends back the reply file it gives them. The requester drops that file on their request page, which checks it and shows the result.
 
 ## Supply chain
 

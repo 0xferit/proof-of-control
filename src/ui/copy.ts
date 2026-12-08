@@ -1,6 +1,7 @@
 import {
   ADDRESS_HEX_CHARS,
   type AddressProblem,
+  FRAGMENT_MARKER,
   HEX_PREFIX,
   headline,
   LIFETIME_SECONDS,
@@ -120,6 +121,41 @@ export const copy = {
       result: "You see the result",
     },
     signer: SIGNER_STAGES,
+  },
+  how: {
+    open: "How it works",
+    title: `How ${APP_NAME} works`,
+    lead: "No account, no server that decides the result, and the wallet's keys never leave the wallet.",
+    steps: (local: boolean) => [
+      {
+        name: "The request is a link",
+        detail: `The requester's browser makes a secret key for the request and keeps it. The link holds their name, their reason, the wallet they expect if they named one, and the matching public key, all after the ${FRAGMENT_MARKER} sign: the part of a link that browsers do not send to servers.`,
+      },
+      {
+        name: "The wallet signs a short text",
+        detail:
+          "The text names this web app, the requester and when the request runs out. Signing it is not a transaction: it is free and cannot move money.",
+      },
+      {
+        name: "The signature becomes a proof",
+        detail:
+          "The signer's browser turns the signature into a zero-knowledge proof: data showing that the wallet's key signed exactly that text, without holding the signature or the wallet's public key. The page checks the proof and searches it for both before letting it go.",
+      },
+      {
+        name: "The proof travels encrypted",
+        detail: local
+          ? "The signer's browser encrypts the proof with the requester's public key and saves it as a file, which the signer sends over their own chat. The app uploads nothing."
+          : "The signer's browser encrypts the proof with the requester's public key and sends it to the relay, a small server the requester's page fetches it from; the signer can take a file instead and send it themselves. The relay cannot read it: it stores the encrypted bytes, a fingerprint of them and when they arrived, for a limited time, and counts requests per network address to limit abuse.",
+      },
+      {
+        name: "The requester's browser decides",
+        detail:
+          "It decrypts the reply with the secret key it kept, rebuilds the text from its own copy of the request and checks the proof against it. The result is worked out on the requester's computer, not reported by a server.",
+      },
+    ],
+    limits: "What it cannot show: who the person is, or that nobody else also controls the wallet.",
+    source: "Read the source code",
+    close: "Close",
   },
   disclosure: {
     here: "On this computer",
