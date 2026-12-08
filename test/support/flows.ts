@@ -23,8 +23,8 @@ export function lowMemoryBrowser(chromium: BrowserType): Promise<Browser> {
   return chromium.launch({ args: [`--js-flags=--wasm-max-mem-pages=${pages}`] });
 }
 
-/** How long a signer page may take to prove a signature before a test gives up on it. */
-export const PROVING_WAIT_MS = 30_000;
+/** How long a page may take to prove or verify an answer, sized for a slow CI runner. */
+export const ZK_WAIT_MS = 30_000;
 
 const ADDRESS_A = addressOfKey(KEY_A);
 

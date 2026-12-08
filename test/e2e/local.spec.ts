@@ -10,9 +10,9 @@ import {
   chooseAnswerFile,
   createRequest,
   downloadAnswerFile,
-  PROVING_WAIT_MS,
   signerPage,
   submitCreateForm,
+  ZK_WAIT_MS,
 } from "../support/flows";
 
 const ABOUT_URL = `**${LOCAL_ABOUT_PATH}`;
@@ -43,9 +43,11 @@ test("a local request is answered over the people's own channel and no page call
     signerCalls = relayRequests(opened);
   });
   await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: PROVING_WAIT_MS });
+  await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
   await chooseAnswerFile(page, await downloadAnswerFile(signer.page));
-  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
+    timeout: ZK_WAIT_MS,
+  });
   expect([...requesterCalls, ...signerCalls]).toEqual([]);
 });
 

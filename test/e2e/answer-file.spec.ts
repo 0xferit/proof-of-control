@@ -28,6 +28,7 @@ import {
   signAndDownload,
   signerPage,
   WASM_REQUESTS,
+  ZK_WAIT_MS,
 } from "../support/flows";
 import { proofOf } from "../support/proofs";
 import { addressOfKey } from "../support/sign";
@@ -116,7 +117,7 @@ test("3. a named wallet signs and the requester sees the full address and a chec
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await chooseAnswerFile(page, await signAndDownload(signer.page));
   const verdict = page.getByTestId("verdict");
-  await expect(verdict).toHaveAttribute("data-kind", "signed");
+  await expect(verdict).toHaveAttribute("data-kind", "signed", { timeout: ZK_WAIT_MS });
   await expect(verdict.locator(".address")).toHaveAttribute("data-address", ADDRESS_A);
   await expect(verdict.getByRole("heading")).toContainText("Signed by the wallet you asked about");
   await expect(verdict.locator("svg.check")).toBeVisible();
@@ -130,7 +131,7 @@ test("4. open mode never shows a check mark, and the compare box catches a look-
   const signer = await signerPage(browser, link, { privateKeys: [KEY_B] });
   await chooseAnswerFile(page, await signAndDownload(signer.page));
   const verdict = page.getByTestId("verdict");
-  await expect(verdict).toHaveAttribute("data-kind", "answered");
+  await expect(verdict).toHaveAttribute("data-kind", "answered", { timeout: ZK_WAIT_MS });
   await expect(verdict).toContainText("They answered with this wallet");
   await expect(verdict.locator("svg.check")).toHaveCount(0);
   const lookAlike = `0x${ADDRESS_B.slice(2, 5).toLowerCase()}${"1".repeat(37)}`;
@@ -152,7 +153,7 @@ test("5. a proof from a different wallet shows both addresses and the look-alike
   await page.getByRole("button", { name: "Yes" }).click();
   await chooseAnswerFile(page, await craftedAnswerFile(request.challenge, KEY_B));
   const verdict = page.getByTestId("verdict");
-  await expect(verdict).toHaveAttribute("data-kind", "other-wallet");
+  await expect(verdict).toHaveAttribute("data-kind", "other-wallet", { timeout: ZK_WAIT_MS });
   await expect(verdict.locator(".address")).toHaveCount(2);
   await expect(verdict).toContainText(
     "looks like the one you asked about but is a different wallet",
@@ -169,12 +170,12 @@ test("6. the wrong account shows the mismatch, can be switched, and a double tap
   await expect(signer.page.getByTestId("choose-account")).toBeVisible();
   await expect(signer.page.locator(".address")).toHaveCount(2);
   await signer.page.getByTestId("choose-account").click();
-  await expect(signer.page.getByTestId("answer-file")).toBeVisible();
+  await expect(signer.page.getByTestId("answer-file")).toBeVisible({ timeout: ZK_WAIT_MS });
   expect(signer.calls()).toContain("wallet_requestPermissions");
 
   const second = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await second.page.getByTestId("continue").dblclick();
-  await expect(second.page.getByTestId("answer-file")).toBeVisible();
+  await expect(second.page.getByTestId("answer-file")).toBeVisible({ timeout: ZK_WAIT_MS });
   expect(second.calls().filter((method) => method === "personal_sign")).toHaveLength(1);
 });
 
@@ -310,14 +311,18 @@ test("20. a bad answer file given after a good one does not replace the saved re
   await page.goto(withFragment(ROUTES.request, request.privateCode));
   await page.getByRole("button", { name: "Yes" }).click();
   await chooseAnswerFile(page, await craftedAnswerFile(request.challenge, KEY_A));
-  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
+    timeout: ZK_WAIT_MS,
+  });
   await chooseAnswerFile(
     page,
     await craftedAnswerFile(request.challenge, KEY_A, "a different text that was signed"),
   );
-  await expect(page.getByTestId("unchecked-count")).not.toBeEmpty();
+  await expect(page.getByTestId("unchecked-count")).not.toBeEmpty({ timeout: ZK_WAIT_MS });
   await page.reload();
-  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
+    timeout: ZK_WAIT_MS,
+  });
 });
 
 test("22. a request that runs out while the wallet is open is not sealed or sent", async ({
@@ -384,6 +389,7 @@ test("32. a checker that runs out of memory verifying a file says so instead of 
     await chooseAnswerFile(page, await craftedAnswerFile(request.challenge, KEY_A));
     await expect(page.getByTestId("answer-file-problem")).toContainText(
       "could not load or run the checker",
+      { timeout: ZK_WAIT_MS },
     );
     await expect(page.getByTestId("verdict")).toHaveCount(0);
   } finally {

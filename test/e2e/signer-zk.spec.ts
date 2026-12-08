@@ -17,9 +17,9 @@ import {
   createRequest,
   lowMemoryBrowser,
   NAME,
-  PROVING_WAIT_MS,
   signerPage,
   WASM_REQUESTS,
+  ZK_WAIT_MS,
 } from "../support/flows";
 import { addressOfKey, signPersonalMessage, uncompressedPublicKey } from "../support/sign";
 import { RELAY_SITE } from "../support/site";
@@ -87,7 +87,7 @@ test("the relayed answer carries a proof and not the signature", async ({ browse
       request.method() === "POST" &&
       new URL(request.url()).pathname ===
         mailboxPath(Buffer.from(challenge.requestId).toString("hex")),
-    { timeout: PROVING_WAIT_MS },
+    { timeout: ZK_WAIT_MS },
   );
   await signer.page.getByTestId("continue").click();
   const sealed = new Uint8Array((await posting).postDataBuffer() ?? []);
@@ -110,11 +110,11 @@ test("a waiting page that cannot load the checker says so for a relayed proof", 
   const link = await createRequest(page);
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: PROVING_WAIT_MS });
+  await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
   await expect(page.getByTestId("checker-problem")).toContainText(
     "could not load or run the checker",
     {
-      timeout: PROVING_WAIT_MS,
+      timeout: ZK_WAIT_MS,
     },
   );
   await expect(page.getByTestId("verdict")).toHaveCount(0);
@@ -142,10 +142,10 @@ test("a checker that runs out of memory verifying a relayed proof says so", asyn
     const link = await createRequest(page);
     const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
     await signer.page.getByTestId("continue").click();
-    await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: PROVING_WAIT_MS });
+    await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
     await expect(page.getByTestId("checker-problem")).toContainText(
       "could not load or run the checker",
-      { timeout: PROVING_WAIT_MS },
+      { timeout: ZK_WAIT_MS },
     );
     await expect(page.getByTestId("verdict")).toHaveCount(0);
   } finally {
