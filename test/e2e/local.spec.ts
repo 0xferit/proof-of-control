@@ -129,6 +129,7 @@ test("a late hash from before going back and forward does not redraw the waiting
 test("the local app explains that it uploads nothing", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("how-open").click();
+  await page.getByTestId("how").locator("summary").click();
   await expect(page.getByTestId("how")).toContainText("The app uploads nothing");
   await expect(page.getByTestId("how").locator("svg")).toContainText("a file");
   await expect(page.getByTestId("how")).not.toContainText("relay");

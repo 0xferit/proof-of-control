@@ -410,9 +410,10 @@ test("32. the how-it-works dialog opens, names the relay and closes", async ({ p
   const how = page.getByTestId("how");
   await expect(how).toBeHidden();
   await page.getByTestId("how-open").click();
+  await how.locator("summary").click();
   await expect(how.getByRole("listitem")).toHaveCount(5);
   await expect(how).toContainText("sends it to the relay");
   await expect(how.locator("svg")).toContainText("relay");
-  await how.getByRole("button").click();
+  await how.getByRole("button", { name: "Close" }).click();
   await expect(how).toBeHidden();
 });

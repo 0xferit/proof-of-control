@@ -63,22 +63,23 @@ const SIGNER_STAGES = { connect: "Connect", sign: "Sign", prepare: "Prepare", se
 type SignerStage = keyof typeof SIGNER_STAGES;
 
 const HOW_PEOPLE = {
-  requester: { name: "Requester", role: "wants the proof" },
-  signer: { name: "Signer", role: "controls the wallet" },
+  requester: { name: "Verifier", role: "asks for the proof" },
+  signer: { name: "Prover", role: "controls the wallet" },
 };
 
 /**
- * One step of the exchange: its heading and account for the list, and for the picture who does
- * it (`by`), the lines at its marker (`sketch`), whether it uses the requester's secret key
- * (`key`) and what it then sends to the other person, encrypted (`locked`) or not.
+ * One step of the exchange: its heading and account for the detailed list, and for the picture
+ * who does it (`by`), the drawing that shows it (`scene`), its caption (`sketch`) and what it
+ * then sends to the other person: the chest only the verifier's key opens, still open and empty
+ * or locked with the proof inside (`chest`), with a caption saying how it travels.
  */
 export type HowStep = {
   name: string;
   detail: string;
   by: keyof typeof HOW_PEOPLE;
+  scene: "key" | "sign" | "prove" | "pack" | "open";
   sketch: string[];
-  key?: true;
-  sends?: { what: string; how: string; locked?: true };
+  sends?: { chest: "open" | "locked"; how: string[] };
 };
 
 /** The wording of the pages. Wording is part of the design; see the design notes. */
@@ -144,61 +145,65 @@ export const copy = {
   how: {
     open: "How it works",
     title: `How ${APP_NAME} works`,
-    lead: "No account, no server that decides the result, and the wallet's keys never leave the wallet.",
+    lead: "No account. No server decides. The keys stay in the wallet.",
     steps: (local: boolean): HowStep[] => {
       const delivery = local
         ? {
             detail:
-              "The signer's browser encrypts the proof with the requester's public key and saves it as a file, which the signer sends over their own chat. The app uploads nothing.",
-            how: "a file, over their own chat",
+              "The prover's browser encrypts the proof with the verifier's public key and saves it as a file, which the prover sends over their own chat. The app uploads nothing.",
+            how: ["sent as a file,", "over their own chat"],
           }
         : {
             detail:
-              "The signer's browser encrypts the proof with the requester's public key and sends it to the relay, a small server the requester's page fetches it from; the signer can take a file instead and send it themselves. The relay cannot read it: it stores the encrypted bytes, a fingerprint of them and when they arrived, for a limited time, and counts requests per network address to limit abuse.",
-            how: "the relay cannot read it",
+              "The prover's browser encrypts the proof with the verifier's public key and sends it to the relay, a small server the verifier's page fetches it from; the prover can take a file instead and send it themselves. The relay cannot read it: it stores the encrypted bytes, a fingerprint of them and when they arrived, for a limited time, and counts requests per network address to limit abuse.",
+            how: ["the relay carries it", "and cannot open it"],
           };
       return [
         {
           name: "The request is a link",
           by: "requester",
-          sketch: ["makes a link,", "keeps a secret key"],
-          key: true,
-          sends: { what: "link", how: "over their own chat" },
-          detail: `The requester's browser makes a secret key for the request and keeps it. The link, which they send over their own chat, holds their name, their reason, the wallet they expect if they named one, and the matching public key, all after the ${FRAGMENT_MARKER} sign: the part of a link that browsers do not send to servers.`,
+          scene: "key",
+          sketch: ["keeps a key"],
+          sends: { chest: "open", how: ["a link carries", "an open chest"] },
+          detail: `The verifier's browser makes a secret key for the request and keeps it. The link, which they send over their own chat, holds their name, their reason, the wallet they expect if they named one, and the matching public key, all after the ${FRAGMENT_MARKER} sign: the part of a link that browsers do not send to servers.`,
         },
         {
           name: "The wallet signs a short text",
           by: "signer",
-          sketch: ["wallet signs a short text"],
+          scene: "sign",
+          sketch: ["the wallet signs", "a short text"],
           detail:
-            "The text names this web app, the requester and when the request runs out. Signing it is not a transaction: it is free and cannot move money.",
+            "The text names this web app, the verifier and when the request runs out. Signing it is not a transaction: it is free and cannot move money.",
         },
         {
           name: "The signature becomes a proof",
           by: "signer",
-          sketch: ["signature becomes a proof"],
+          scene: "prove",
+          sketch: ["the signature", "becomes a proof"],
           detail:
-            "The signer's browser turns the signature into a zero-knowledge proof: data showing that the wallet's key signed exactly that text, without holding the signature or the wallet's public key. The page checks the proof and searches it for both before letting it go.",
+            "The prover's browser turns the signature into a zero-knowledge proof: data showing that the wallet's key signed exactly that text, without holding the signature or the wallet's public key. The page checks the proof and searches it for both before letting it go.",
         },
         {
           name: "The proof travels encrypted",
           by: "signer",
-          sketch: ["proof is encrypted"],
+          scene: "pack",
+          sketch: ["the proof goes in,", "the chest locks"],
           detail: delivery.detail,
-          sends: { what: "encrypted proof", how: delivery.how, locked: true },
+          sends: { chest: "locked", how: delivery.how },
         },
         {
-          name: "The requester's browser decides",
+          name: "The verifier's browser decides",
           by: "requester",
-          sketch: ["decrypts with that key,", "checks the proof"],
-          key: true,
+          scene: "open",
+          sketch: ["the key opens it,", "the proof checks out"],
           detail:
-            "It decrypts the reply with the secret key it kept, rebuilds the text from its own copy of the request and checks the proof against it. The result is worked out on the requester's computer, not reported by a server.",
+            "It decrypts the reply with the secret key it kept, rebuilds the text from its own copy of the request and checks the proof against it. The result is worked out on the verifier's computer, not reported by a server.",
         },
       ];
     },
     people: HOW_PEOPLE,
-    stays: "Never leave: the wallet's keys and the signature",
+    stays: "never leave the prover: wallet keys, signature",
+    details: "Each step in detail",
     limits: "What it cannot show: who the person is, or that nobody else also controls the wallet.",
     source: "Read the source code",
     close: "Close",
