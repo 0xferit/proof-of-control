@@ -27,8 +27,8 @@ export default defineConfig({
   reporter: "list",
   projects: [
     {
-      name: "answer-link",
-      testMatch: "answer-link.spec.ts",
+      name: "answer-file",
+      testMatch: "answer-file.spec.ts",
       use: { ...devices["Desktop Chrome"], baseURL: SITE.origin },
     },
     {

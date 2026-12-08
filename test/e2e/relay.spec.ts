@@ -6,7 +6,9 @@ import {
   BYTES_PER_KIB,
   CLOCK_TOLERANCE_SECONDS,
   createChallenge,
+  decodeLink,
   encodeLink,
+  extractCode,
   KEY_BYTES,
   LIFETIME_SECONDS,
   MAILBOX_MAX_ANSWERS,
@@ -31,7 +33,13 @@ import {
 } from "../../src/relay/contract";
 import { ROUTES, withFragment } from "../../src/ui/routes";
 import { KEY_A } from "../support/fixtures";
-import { createRequest, NAME, signerPage } from "../support/flows";
+import {
+  createRequest,
+  downloadAnswerFile,
+  dropAnswerFile,
+  NAME,
+  signerPage,
+} from "../support/flows";
 import { addressOfKey } from "../support/sign";
 import { RELAY_SITE } from "../support/site";
 import { installTestWallet } from "../support/test-wallet";
@@ -254,13 +262,13 @@ test("23. an answer reaches the requester without a paste and the signer sees Do
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("done")).toBeVisible();
-  await expect(signer.page.getByTestId("answer-link")).toHaveCount(0);
+  await expect(signer.page.getByTestId("answer-file")).toHaveCount(0);
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "signed", { timeout: POLL_WAIT_MS });
   await expect(verdict.locator("svg.check")).toBeVisible();
 });
 
-test("24. when the relay fails the signer gets the answer link and the pasted link still verifies", async ({
+test("24. a refused relay gives the signer a file, and dropping it on the waiting page shows the verdict", async ({
   browser,
   page,
 }) => {
@@ -269,10 +277,33 @@ test("24. when the relay fails the signer gets the answer link and the pasted li
   await signer.page.route(`**${API_ROOT}/**`, (route) => route.abort());
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("handoff")).toBeVisible();
-  const answerLink = (await signer.page.getByTestId("answer-link").textContent()) ?? "";
-  await page.locator("#answer").fill(answerLink);
-  await page.getByTestId("check-answer").click();
+  await dropAnswerFile(page, await downloadAnswerFile(signer.page));
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
+});
+
+test("24a. a full mailbox offers the file without retrying", async ({ browser, page, request }) => {
+  const link = await createRequest(page);
+  const code = extractCode(new URL(link).hash);
+  const decoded = code === null ? null : decodeLink(code);
+  if (decoded === null || !decoded.ok) throw new Error("the signer link does not decode");
+  const requestIdHex = toHex(decoded.value.challenge.requestId);
+  for (let sent = 0; sent < MAILBOX_MAX_ANSWERS; sent += 1) {
+    const filler = await request.post(mailboxPath(requestIdHex), {
+      headers: { ...BINARY, ...clientAt(sent + 1) },
+      data: Buffer.from(randomSealed()),
+    });
+    expect(filler.status()).toBe(RELAY_STATUS.created);
+  }
+  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
+  let posts = 0;
+  signer.page.on("request", (sent) => {
+    if (sent.method() === "POST" && new URL(sent.url()).pathname === mailboxPath(requestIdHex)) {
+      posts += 1;
+    }
+  });
+  await signer.page.getByTestId("continue").click();
+  await expect(signer.page.getByTestId("answer-file")).toBeVisible();
+  expect(posts).toBe(1);
 });
 
 test("29. a proof the relay receives after the request ran out is reported as too late", async ({

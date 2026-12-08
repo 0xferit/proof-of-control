@@ -1,10 +1,12 @@
+import { OCTET_STREAM_MEDIA_TYPE } from "../media-types";
 import {
   type Address,
+  answerFileName,
   type Challenge,
   checkFreshness,
   compareAddresses,
   decodeLink,
-  encodeLink,
+  encodeAnswerFile,
   expiresAt,
   extractCode,
   fromHex,
@@ -37,7 +39,6 @@ import { addressBlock, button, copyButton, el, showPage } from "./dom";
 import { verifySignatureAsProof } from "./interim-proof";
 import { encodeQr, qrSvg } from "./qr";
 import { formatWhen, siteOfPage } from "./requester";
-import { ROUTES, withFragment } from "./routes";
 
 const COINBASE_RDNS = "com.coinbase.wallet";
 const SHORT_ADDRESS_EDGE = 4;
@@ -376,9 +377,12 @@ async function deliver(session: Session, plaintext: Plaintext): Promise<void> {
     : await postAnswer(toHex(challenge.requestId), sealed);
   const disconnected = await revokeBestEffort(session);
   if (sent === undefined || !sent.ok) {
-    const code = encodeLink({ type: "answer", requestId: challenge.requestId, envelope: sealed });
-    const answerLink = `${session.site.origin}${withFragment(ROUTES.answer, code)}`;
-    showHandoff(session, answerLink, plaintext.kind === "notice", disconnected);
+    const file = new File(
+      [encodeAnswerFile(challenge.requestId, sealed)],
+      answerFileName(challenge.requestId),
+      { type: OCTET_STREAM_MEDIA_TYPE },
+    );
+    showHandoff(session, file, plaintext.kind === "notice", disconnected);
   } else if (plaintext.kind === "proof" && isExpired(challenge, sent.value.receivedAt)) {
     showProblem(session, copy.sign.lateDelivery, "other");
   } else {
@@ -426,13 +430,10 @@ async function revokeBestEffort(session: Session): Promise<boolean> {
   return revoked.ok;
 }
 
-function showHandoff(
-  session: Session,
-  answerLink: string,
-  isNote: boolean,
-  disconnected: boolean,
-): void {
+function showHandoff(session: Session, file: File, isNote: boolean, disconnected: boolean): void {
   const { challenge } = session;
+  const shared: ShareData = { files: [file] };
+  const canShareFile = navigator.canShare?.(shared) === true;
   showPage(
     session.root,
     el("h1", { "data-testid": "handoff" }, copy.sign.handoffTitle(challenge.name)),
@@ -441,13 +442,21 @@ function showHandoff(
     el(
       "div",
       { class: "actions" },
-      typeof navigator.share === "function" &&
+      canShareFile &&
         button(copy.sign.sendAnswer, () => {
-          void navigator.share({ text: answerLink });
+          void navigator.share(shared);
         }),
-      copyButton(copy.sign.copyAnswer, answerLink),
+      el(
+        "a",
+        {
+          class: "button",
+          href: URL.createObjectURL(file),
+          download: file.name,
+          "data-testid": "answer-file",
+        },
+        copy.sign.downloadAnswer,
+      ),
     ),
-    el("p", { class: "answer-link", "data-testid": "answer-link" }, answerLink),
     ...closingNotes(disconnected),
   );
 }

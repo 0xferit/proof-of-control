@@ -4,7 +4,6 @@ export const ROUTES = {
   create: "/",
   request: "/request",
   sign: "/sign",
-  answer: "/answer",
 } as const;
 
 export type Route = (typeof ROUTES)[keyof typeof ROUTES];

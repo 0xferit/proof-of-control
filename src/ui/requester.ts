@@ -1,11 +1,14 @@
 import {
   ADDRESS_HEX_CHARS,
   type Address,
+  ANSWER_FILE_MAX_BYTES,
+  type AnswerFileProblem,
   type Challenge,
   type ChallengeInput,
   cleanText,
   compareAddresses,
   createChallenge,
+  decodeAnswerFile,
   decodeLink,
   encodeLink,
   extractCode,
@@ -300,29 +303,36 @@ export async function showRequestPage(root: HTMLElement): Promise<void> {
   );
 }
 
-/** Opens a sealed answer for this request and judges it; a message says why a link cannot be used. */
-export async function judgeAnswerLink(
-  pasted: string,
+/** Opens an answer file for this request and judges it; a message says why a file cannot be used. */
+export async function judgeAnswerFile(
+  file: File,
   challenge: Challenge,
   secret: Uint8Array,
 ): Promise<{ verdict: Verdict } | { message: string }> {
-  const code = extractCode(pasted);
-  const link = code === null ? null : decodeLink(code);
-  if (link === null || !link.ok) {
-    return {
-      message: link?.problem === "newer-version" ? copy.link.newerVersion : copy.link.damaged,
-    };
+  const observedAt = nowSeconds();
+  if (file.size > ANSWER_FILE_MAX_BYTES) {
+    return { message: copy.answerFile.damaged };
   }
-  if (link.value.type !== "answer") {
-    return { message: copy.link.notAnAnswer };
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return { message: copy.answerFile.damaged };
   }
-  if (toHex(link.value.requestId) !== toHex(challenge.requestId)) {
-    return { message: copy.link.otherRequest };
+  const decoded = decodeAnswerFile(bytes, challenge.requestId);
+  if (!decoded.ok) {
+    return { message: ANSWER_FILE_MESSAGES[decoded.problem] };
   }
-  return {
-    verdict: await judgeEnvelope(link.value.envelope, challenge, secret, nowSeconds()),
-  };
+  return { verdict: await judgeEnvelope(decoded.value, challenge, secret, observedAt) };
 }
+
+const ANSWER_FILE_INPUT_ID = "answer-file";
+
+const ANSWER_FILE_MESSAGES: Record<AnswerFileProblem, string> = {
+  damaged: copy.answerFile.damaged,
+  "newer-version": copy.answerFile.newerVersion,
+  "other-request": copy.answerFile.otherRequest,
+};
 
 async function judgeEnvelope(
   envelope: Uint8Array,
@@ -485,30 +495,52 @@ function renderWaitingPage(
     result.append(renderVerdict(stored, challenge));
   }
 
-  const paste = field(copy.waiting.pasteLabel, "answer", "", {
-    placeholder: copy.waiting.pastePlaceholder,
+  const fileProblem = el("p", {
+    class: "problem",
+    role: "alert",
+    "data-testid": "answer-file-problem",
   });
-  const checkAnswer = async (): Promise<void> => {
-    paste.problem.textContent = "";
-    const judged = await judgeAnswerLink(paste.input.value, challenge, secret);
-    if ("message" in judged) {
-      paste.problem.textContent = judged.message;
+  const fileInput = el("input", {
+    id: ANSWER_FILE_INPUT_ID,
+    type: "file",
+    "data-testid": "answer-file-input",
+  });
+  const checkFile = async (file: File | undefined): Promise<void> => {
+    fileProblem.textContent = "";
+    if (file === undefined) {
       return;
     }
-    paste.input.value = "";
+    const judged = await judgeAnswerFile(file, challenge, secret);
+    if ("message" in judged) {
+      fileProblem.textContent = judged.message;
+      return;
+    }
     showVerdict(judged.verdict);
   };
+  fileInput.addEventListener("change", () => {
+    void checkFile(fileInput.files?.[0]).finally(() => {
+      fileInput.value = "";
+    });
+  });
+  const dropZone = el(
+    "div",
+    { class: "field drop-zone", "data-testid": "drop-zone" },
+    el("label", { for: ANSWER_FILE_INPUT_ID }, copy.waiting.fileLabel),
+    fileInput,
+    fileProblem,
+  );
+  dropZone.addEventListener("dragover", (event) => event.preventDefault());
+  dropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    void checkFile(event.dataTransfer?.files[0]);
+  });
 
   const shareText =
     mode.kind === "hosted"
       ? copy.waiting.shareText(challenge.name, signerLink)
       : copy.waiting.shareTextLocal(challenge.name, signerLink, LOCAL_APP_RELEASES, mode.sha256);
-  const pasteBlock = [
-    uncheckedNote,
-    paste.wrapper,
-    button(copy.waiting.check, () => void checkAnswer(), { "data-testid": "check-answer" }),
-  ];
-  const [pasteFirst, pasteLast] = mode.kind === "local" ? [pasteBlock, []] : [[], pasteBlock];
+  const fileBlock = [uncheckedNote, dropZone];
+  const [fileFirst, fileLast] = mode.kind === "local" ? [fileBlock, []] : [[], fileBlock];
   const qr = encodeQr(signerLink);
   const sharePart =
     typeof navigator.share === "function"
@@ -522,7 +554,7 @@ function renderWaitingPage(
   showPage(
     root,
     result,
-    ...pasteFirst,
+    ...fileFirst,
     el("h1", {}, copy.waiting.title),
     el("p", { class: "message", "data-testid": "share-text" }, shareText),
     el(
@@ -546,7 +578,7 @@ function renderWaitingPage(
       copyButton(copy.waiting.savePrivate, privateLink),
       el("p", { class: "hint" }, copy.waiting.saveWarning),
     ),
-    ...pasteLast,
+    ...fileLast,
   );
 
   if (mode.kind === "local") {

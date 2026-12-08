@@ -42,8 +42,7 @@ export type ProofVerifier = (input: {
 /** Decoded content of a link code. */
 export type Link =
   | { type: "challenge"; challenge: Challenge }
-  | { type: "private"; challenge: Challenge; secret: Uint8Array }
-  | { type: "answer"; requestId: Challenge["requestId"]; envelope: Uint8Array };
+  | { type: "private"; challenge: Challenge; secret: Uint8Array };
 
 /** What the requester's page concludes about one answer. */
 export type Verdict =

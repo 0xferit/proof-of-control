@@ -1,4 +1,3 @@
-import { showAnswerPage } from "./answer";
 import { copy } from "./copy";
 import { el, showPage } from "./dom";
 import { showCreatePage, showRequestPage } from "./requester";
@@ -28,9 +27,6 @@ function route(root: HTMLElement): void {
       break;
     case ROUTES.sign:
       showSignerPage(root);
-      break;
-    case ROUTES.answer:
-      void showAnswerPage(root);
       break;
     default:
       showCreatePage(root);

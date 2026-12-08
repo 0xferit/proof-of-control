@@ -6,7 +6,13 @@ import { LOCAL_ABOUT_PATH } from "../../src/local/about";
 import { isRelayPath } from "../../src/local/server";
 import { LOCAL_FILE, LOCAL_OUT_DIR } from "../../vite.local.config";
 import { KEY_A } from "../support/fixtures";
-import { createRequest, signerPage, submitCreateForm } from "../support/flows";
+import {
+  chooseAnswerFile,
+  createRequest,
+  downloadAnswerFile,
+  signerPage,
+  submitCreateForm,
+} from "../support/flows";
 
 const ABOUT_URL = `**${LOCAL_ABOUT_PATH}`;
 
@@ -37,9 +43,7 @@ test("a local request is answered over the people's own channel and no page call
   });
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("handoff")).toBeVisible();
-  const answerLink = (await signer.page.getByTestId("answer-link").textContent()) ?? "";
-  await page.locator("#answer").fill(answerLink);
-  await page.getByTestId("check-answer").click();
+  await chooseAnswerFile(page, await downloadAnswerFile(signer.page));
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
   expect([...requesterCalls, ...signerCalls]).toEqual([]);
 });
@@ -108,7 +112,8 @@ test("a late hash from before going back and forward does not redraw the waiting
   await page.goBack();
   await page.goForward();
   await expect(page.getByTestId("share-text")).toBeVisible();
-  await page.locator("#answer").fill("pasted before the late reply");
+  const dropZone = page.getByTestId("drop-zone");
+  await dropZone.evaluate((zone) => zone.setAttribute("data-drawn-before", "the late reply"));
   await release();
-  await expect(page.locator("#answer")).toHaveValue("pasted before the late reply");
+  await expect(dropZone).toHaveAttribute("data-drawn-before", "the late reply");
 });

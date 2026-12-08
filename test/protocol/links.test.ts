@@ -5,7 +5,6 @@ import {
   encodeBase58,
   encodeLink,
   extractCode,
-  fromHex,
   type Link,
 } from "../../src/protocol";
 import { keccak256 } from "../../src/protocol/evm";
@@ -25,7 +24,6 @@ function allLinks(): Link[] {
   return [
     { type: "challenge", challenge },
     { type: "private", challenge, secret },
-    { type: "answer", requestId: challenge.requestId, envelope: must(fromHex("0a0b0c0d0e")) },
   ];
 }
 

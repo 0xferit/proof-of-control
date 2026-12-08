@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   type Address,
   type Challenge,
@@ -13,12 +13,20 @@ import {
   REQUEST_ID_HEX_CHARS,
   SECONDS_PER_HOUR,
   sealAnswer,
-  toHex,
 } from "../../src/protocol";
+import { answerFileName, encodeAnswerFile } from "../../src/protocol/answer-file";
 import { ROUTES, withFragment } from "../../src/ui/routes";
 import { REQUEST_KEY_PREFIX } from "../../src/ui/store";
 import { KEY_A, KEY_B } from "../support/fixtures";
-import { createRequest, NAME, signerPage } from "../support/flows";
+import {
+  type AnswerFile,
+  chooseAnswerFile,
+  createRequest,
+  downloadAnswerFile,
+  NAME,
+  signAndDownload,
+  signerPage,
+} from "../support/flows";
 import { addressOfKey, signPersonalMessage } from "../support/sign";
 import { SITE } from "../support/site";
 import { installTestWallet } from "../support/test-wallet";
@@ -28,16 +36,6 @@ const ADDRESS_B = addressOfKey(KEY_B);
 const CHAIN_ID = 1;
 const FIXED_NOW_MS = Date.UTC(2026, 11, 7, 12, 0, 0);
 const WALLET_OPEN_MS = 60_000;
-
-async function signAndReadAnswer(page: Page): Promise<string> {
-  await page.getByTestId("continue").click();
-  return (await page.getByTestId("answer-link").textContent()) ?? "";
-}
-
-async function pasteAnswer(page: Page, answerLink: string): Promise<void> {
-  await page.locator("#answer").fill(answerLink);
-  await page.getByTestId("check-answer").click();
-}
 
 async function craftedRequest(
   options: { expected?: Address | null; createdAt?: number; lifetime?: LifetimeCode } = {},
@@ -58,11 +56,11 @@ async function craftedRequest(
   };
 }
 
-async function craftedAnswerLink(
+async function craftedAnswerFile(
   challenge: Challenge,
   key: string,
   signedText?: string,
-): Promise<string> {
+): Promise<AnswerFile> {
   const address = addressOfKey(key);
   const text = signedText ?? messageToSign(challenge, { address, chainId: CHAIN_ID }, SITE);
   const sealed = await sealAnswer(challenge, {
@@ -72,7 +70,10 @@ async function craftedAnswerLink(
     address,
     proof: signPersonalMessage(key, text),
   });
-  return `${SITE.origin}${withFragment(ROUTES.answer, encodeLink({ type: "answer", requestId: challenge.requestId, envelope: sealed }))}`;
+  return {
+    name: answerFileName(challenge.requestId),
+    buffer: Buffer.from(encodeAnswerFile(challenge.requestId, sealed)),
+  };
 }
 
 test("1. the create page previews the wallet text and makes a link with a QR code", async ({
@@ -110,8 +111,7 @@ test("3. a named wallet signs and the requester sees the full address and a chec
 }) => {
   const link = await createRequest(page);
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  const answer = await signAndReadAnswer(signer.page);
-  await pasteAnswer(page, answer);
+  await chooseAnswerFile(page, await signAndDownload(signer.page));
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "signed");
   await expect(verdict.locator(".address")).toHaveAttribute("data-address", ADDRESS_A);
@@ -125,7 +125,7 @@ test("4. open mode never shows a check mark, and the compare box catches a look-
 }) => {
   const link = await createRequest(page, { wallet: null });
   const signer = await signerPage(browser, link, { privateKeys: [KEY_B] });
-  await pasteAnswer(page, await signAndReadAnswer(signer.page));
+  await chooseAnswerFile(page, await signAndDownload(signer.page));
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "answered");
   await expect(verdict).toContainText("They answered with this wallet");
@@ -147,7 +147,7 @@ test("5. a proof from a different wallet shows both addresses and the look-alike
   const request = await craftedRequest({ expected: lookAlike });
   await page.goto(withFragment(ROUTES.request, request.privateCode));
   await page.getByRole("button", { name: "Yes" }).click();
-  await pasteAnswer(page, await craftedAnswerLink(request.challenge, KEY_B));
+  await chooseAnswerFile(page, await craftedAnswerFile(request.challenge, KEY_B));
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "other-wallet");
   await expect(verdict.locator(".address")).toHaveCount(2);
@@ -166,12 +166,12 @@ test("6. the wrong account shows the mismatch, can be switched, and a double tap
   await expect(signer.page.getByTestId("choose-account")).toBeVisible();
   await expect(signer.page.locator(".address")).toHaveCount(2);
   await signer.page.getByTestId("choose-account").click();
-  await expect(signer.page.getByTestId("answer-link")).toBeVisible();
+  await expect(signer.page.getByTestId("answer-file")).toBeVisible();
   expect(signer.calls()).toContain("wallet_requestPermissions");
 
   const second = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await second.page.getByTestId("continue").dblclick();
-  await expect(second.page.getByTestId("answer-link")).toBeVisible();
+  await expect(second.page.getByTestId("answer-file")).toBeVisible();
   expect(second.calls().filter((method) => method === "personal_sign")).toHaveLength(1);
 });
 
@@ -231,8 +231,7 @@ test("11. a smart wallet is explained and the signer can send a note with no add
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("problem")).toContainText("cannot be checked here yet");
   await signer.page.getByTestId("let-know").click();
-  const note = (await signer.page.getByTestId("answer-link").textContent()) ?? "";
-  await pasteAnswer(page, note);
+  await chooseAnswerFile(page, await downloadAnswerFile(signer.page));
   await expect(page.getByTestId("verdict")).toContainText(
     "their wallet cannot be checked here yet",
   );
@@ -263,22 +262,6 @@ test("13. pages load with no console errors, no inline script and strict headers
   await page.goto("/");
   expect(await page.evaluate(() => document.querySelectorAll("script:not([src])").length)).toBe(0);
   expect(problems).toEqual([]);
-});
-
-test("14. an answer link opened on a device that made no such request says where to open it", async ({
-  browser,
-}) => {
-  const request = await craftedRequest();
-  const answer = await craftedAnswerLink(request.challenge, KEY_A);
-  const stranger = await (await browser.newContext()).newPage();
-  await stranger.goto(answer);
-  await expect(stranger.getByTestId("open-elsewhere")).toBeVisible();
-  await expect(stranger.getByTestId("verdict")).toHaveCount(0);
-});
-
-test("15. a damaged answer link on the answer page says so", async ({ page }) => {
-  await page.goto(`${ROUTES.answer}#3mJr7AoUXx2Wqd2sQ5r8c1Vv9ZkTt6pH`);
-  await expect(page.getByRole("alert")).toContainText("This link is damaged");
 });
 
 test("16. declining a private link leaves the request unopened and unsaved", async ({ page }) => {
@@ -317,49 +300,20 @@ test("18. a request id this device never stored says it cannot find the request"
   await expect(page.getByTestId("share-text")).toHaveCount(0);
 });
 
-test("19. an answer link opened on the device that made the request shows the verdict", async ({
-  browser,
-  page,
-}) => {
-  const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  const answer = await signAndReadAnswer(signer.page);
-  await page.goto(answer);
-  const verdict = page.getByTestId("verdict");
-  await expect(verdict).toHaveAttribute("data-kind", "signed");
-  await expect(verdict.locator(".address")).toHaveAttribute("data-address", ADDRESS_A);
-});
-
-test("20. a bad answer pasted after a good one does not replace the saved result", async ({
+test("20. a bad answer file given after a good one does not replace the saved result", async ({
   page,
 }) => {
   const request = await craftedRequest();
   await page.goto(withFragment(ROUTES.request, request.privateCode));
   await page.getByRole("button", { name: "Yes" }).click();
-  await pasteAnswer(page, await craftedAnswerLink(request.challenge, KEY_A));
+  await chooseAnswerFile(page, await craftedAnswerFile(request.challenge, KEY_A));
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
-  await pasteAnswer(
+  await chooseAnswerFile(
     page,
-    await craftedAnswerLink(request.challenge, KEY_A, "a different text that was signed"),
+    await craftedAnswerFile(request.challenge, KEY_A, "a different text that was signed"),
   );
   await expect(page.getByTestId("unchecked-count")).not.toBeEmpty();
   await page.reload();
-  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
-});
-
-test("21. opening a bad answer link directly does not replace the saved result", async ({
-  page,
-}) => {
-  const request = await craftedRequest();
-  await page.goto(withFragment(ROUTES.request, request.privateCode));
-  await page.getByRole("button", { name: "Yes" }).click();
-  await pasteAnswer(page, await craftedAnswerLink(request.challenge, KEY_A));
-  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
-  await page.goto(
-    await craftedAnswerLink(request.challenge, KEY_A, "a different text that was signed"),
-  );
-  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "unchecked");
-  await page.goto(withFragment(ROUTES.request, toHex(request.challenge.requestId)));
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
 });
 
@@ -379,5 +333,17 @@ test("22. a request that runs out while the wallet is open is not sealed or sent
   await expect(page.locator("html")).toHaveAttribute("data-wallet-signing", "pending");
   await page.clock.fastForward(WALLET_OPEN_MS + CLOCK_TOLERANCE_SECONDS * MILLISECONDS_PER_SECOND);
   await expect(page.getByTestId("problem")).toContainText("The request ran out");
-  await expect(page.getByTestId("answer-link")).toHaveCount(0);
+  await expect(page.getByTestId("answer-file")).toHaveCount(0);
+});
+
+test("30. a file for another request is refused with its message", async ({ page }) => {
+  const mine = await craftedRequest();
+  const theirs = await craftedRequest();
+  await page.goto(withFragment(ROUTES.request, mine.privateCode));
+  await page.getByRole("button", { name: "Yes" }).click();
+  await chooseAnswerFile(page, await craftedAnswerFile(theirs.challenge, KEY_A));
+  await expect(page.getByTestId("answer-file-problem")).toHaveText(
+    "This answer belongs to a different request.",
+  );
+  await expect(page.getByTestId("verdict")).toHaveCount(0);
 });

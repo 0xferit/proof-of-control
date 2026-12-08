@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import type { Browser, Page } from "@playwright/test";
+import { OCTET_STREAM_MEDIA_TYPE } from "../../src/media-types";
 import type { Address } from "../../src/protocol";
 import { KEY_A } from "./fixtures";
 import { addressOfKey } from "./sign";
@@ -45,4 +47,42 @@ export async function signerPage(
   const installed = wallet === undefined ? null : await installTestWallet(page, wallet);
   await page.goto(link);
   return { page, calls: () => installed?.calls() ?? [] };
+}
+
+export type AnswerFile = { name: string; buffer: Buffer };
+
+/** Waits for the signer page's handoff and downloads the answer file it offers. */
+export async function downloadAnswerFile(page: Page): Promise<AnswerFile> {
+  const downloading = page.waitForEvent("download");
+  await page.getByTestId("answer-file").click();
+  const download = await downloading;
+  return { name: download.suggestedFilename(), buffer: await readFile(await download.path()) };
+}
+
+/** Clicks Continue on the signer page and downloads the answer file of the handoff. */
+export async function signAndDownload(page: Page): Promise<AnswerFile> {
+  await page.getByTestId("continue").click();
+  return downloadAnswerFile(page);
+}
+
+/** Gives the waiting page an answer file through its file picker. */
+export async function chooseAnswerFile(page: Page, file: AnswerFile): Promise<void> {
+  await page.getByTestId("answer-file-input").setInputFiles({
+    name: file.name,
+    mimeType: OCTET_STREAM_MEDIA_TYPE,
+    buffer: file.buffer,
+  });
+}
+
+/** Drops an answer file on the waiting page's drop zone, as a person dragging it there would. */
+export async function dropAnswerFile(page: Page, file: AnswerFile): Promise<void> {
+  const transfer = await page.evaluateHandle(
+    ({ name, bytes }) => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(bytes)], name));
+      return data;
+    },
+    { name: file.name, bytes: [...file.buffer] },
+  );
+  await page.getByTestId("drop-zone").dispatchEvent("drop", { dataTransfer: transfer });
 }

@@ -98,6 +98,7 @@ select {
 input:focus-visible,
 select:focus-visible,
 button:focus-visible,
+a.button:focus-visible,
 summary:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
@@ -114,7 +115,10 @@ summary:focus-visible {
   font-weight: 400;
 }
 
-button {
+button,
+a.button {
+  display: inline-block;
+  text-decoration: none;
   min-height: 2.75rem;
   margin: 0.4rem 0.5rem 0.4rem 0;
   padding: 0.6rem 1.1rem;
@@ -170,9 +174,14 @@ button.chip {
   color: var(--warn);
 }
 
+.drop-zone {
+  padding: 0.8rem;
+  border: 2px dashed var(--line);
+  border-radius: 0.6rem;
+}
+
 .preview,
-.message,
-.answer-link {
+.message {
   padding: 0.8rem;
   border: 1px solid var(--line);
   border-radius: 0.6rem;
