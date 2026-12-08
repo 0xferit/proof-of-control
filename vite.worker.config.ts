@@ -1,6 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
-export const WORKER_CONFIG_FILE = "vite.worker.config.ts";
+export const WORKER_CONFIG_FILE = fileURLToPath(import.meta.url);
 export const WORKER_OUT_DIR = "node_modules/.relay-worker";
 export const WORKER_FILE = "worker.js";
 

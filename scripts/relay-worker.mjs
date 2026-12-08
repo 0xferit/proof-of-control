@@ -39,7 +39,7 @@ export function exportedMailboxClassName(bundle) {
 
 /** Builds the relay Worker and returns its bundle with the Durable Object class it exports. */
 export async function buildRelayWorker() {
-  await build({ root: ROOT, configFile: resolve(ROOT, WORKER_CONFIG_FILE), logLevel: "warn" });
+  await build({ root: ROOT, configFile: WORKER_CONFIG_FILE, logLevel: "warn" });
   const bundle = readFileSync(join(WORKER_DIRECTORY, WORKER_FILE), "utf8");
   return { bundle, mailboxClassName: exportedMailboxClassName(bundle) };
 }
