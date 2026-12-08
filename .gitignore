@@ -3,3 +3,4 @@ dist/
 dist-local/
 test-results/
 playwright-report/
+.zk-build/
