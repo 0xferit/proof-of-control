@@ -1,0 +1,114 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import { LOCAL_ABOUT_PATH } from "../../src/local/about";
+import { isRelayPath } from "../../src/local/server";
+import { LOCAL_FILE, LOCAL_OUT_DIR } from "../../vite.local.config";
+import { KEY_A } from "../support/fixtures";
+import { createRequest, signerPage, submitCreateForm } from "../support/flows";
+
+const ABOUT_URL = `**${LOCAL_ABOUT_PATH}`;
+
+const APP_SHA256 = createHash("sha256")
+  .update(readFileSync(join(LOCAL_OUT_DIR, LOCAL_FILE)))
+  .digest("hex");
+
+function relayRequests(page: Page): string[] {
+  const urls: string[] = [];
+  page.on("request", (request) => {
+    if (isRelayPath(new URL(request.url()).pathname)) {
+      urls.push(request.url());
+    }
+  });
+  return urls;
+}
+
+test("a local request is answered over the people's own channel and no page calls the relay", async ({
+  browser,
+  page,
+}) => {
+  const requesterCalls = relayRequests(page);
+  const link = await createRequest(page);
+  await expect(page.getByTestId("share-text")).toContainText(APP_SHA256);
+  let signerCalls: string[] = [];
+  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] }, (opened) => {
+    signerCalls = relayRequests(opened);
+  });
+  await signer.page.getByTestId("continue").click();
+  await expect(signer.page.getByTestId("handoff")).toBeVisible();
+  const answerLink = (await signer.page.getByTestId("answer-link").textContent()) ?? "";
+  await page.locator("#answer").fill(answerLink);
+  await page.getByTestId("check-answer").click();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
+  expect([...requesterCalls, ...signerCalls]).toEqual([]);
+});
+
+const UNUSABLE_ABOUT_REPLIES = [
+  {
+    name: "a missing about path",
+    reply: { status: 404, json: { version: "1", sha256: APP_SHA256 } },
+  },
+  { name: "an empty hash", reply: { json: { version: "1", sha256: "" } } },
+  { name: "a version that is not text", reply: { json: { version: 1, sha256: APP_SHA256 } } },
+];
+
+for (const { name, reply } of UNUSABLE_ABOUT_REPLIES) {
+  test(`a local request still shares its link, without a hash, after ${name}`, async ({ page }) => {
+    await page.route(ABOUT_URL, (route) => route.fulfill(reply));
+    await createRequest(page);
+    await expect(page.getByTestId("share-text")).not.toContainText("SHA-256");
+  });
+}
+
+const STALE_RENDER_GRACE_MS = 500;
+
+async function holdFirstAboutReply(page: Page): Promise<() => Promise<void>> {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let aboutRequests = 0;
+  await page.route(ABOUT_URL, async (route) => {
+    aboutRequests += 1;
+    if (aboutRequests === 1) {
+      await held;
+    }
+    await route.continue();
+  });
+  return async () => {
+    const arrived = page.waitForResponse(ABOUT_URL);
+    release();
+    await arrived;
+    await page.waitForTimeout(STALE_RENDER_GRACE_MS);
+  };
+}
+
+async function startRequest(page: Page): Promise<void> {
+  const aboutAsked = page.waitForRequest(ABOUT_URL);
+  await submitCreateForm(page, { wallet: null });
+  await aboutAsked;
+}
+
+test("going back while the app's hash is still loading keeps the create page", async ({ page }) => {
+  const release = await holdFirstAboutReply(page);
+  await startRequest(page);
+  await page.goBack();
+  await expect(page.locator("#name")).toBeVisible();
+  await release();
+  await expect(page.getByTestId("share-text")).toHaveCount(0);
+  await expect(page.locator("#name")).toBeVisible();
+});
+
+test("a late hash from before going back and forward does not redraw the waiting page", async ({
+  page,
+}) => {
+  const release = await holdFirstAboutReply(page);
+  await startRequest(page);
+  await page.goBack();
+  await page.goForward();
+  await expect(page.getByTestId("share-text")).toBeVisible();
+  await page.locator("#answer").fill("pasted before the late reply");
+  await release();
+  await expect(page.locator("#answer")).toHaveValue("pasted before the late reply");
+});

@@ -26,6 +26,14 @@ npm run verify     # typecheck, lint, tests, build, browser tests, dependency ch
 
 `npm run verify` needs a Chromium for Playwright (`npx playwright install chromium`); the relay specs build the Worker and run it on `workerd`. The browser tests use an injected wallet that signs with a real local key; single specs also block browser storage or move the page clock.
 
+## Local mode
+
+For a request that no website, relay or Cloudflare can see, both people run the local app: one file that serves this same site on `http://127.0.0.1:38547` and never uses the relay. The request link and the answer link travel over whatever chat the two people already use. Desktop only.
+
+1. Install Node 22.18 or later and download `wallet-proof-local.mjs` from the [releases](https://github.com/0xferit/proof-of-control/releases).
+2. Check it: `shasum -a 256 wallet-proof-local.mjs` must match the release notes and, for a signer, the hash in the requester's message. Or rebuild it from the release's tag (`git checkout v<version>`, then `npm ci && npm run build`); that build gives the same file and hash.
+3. Run the file with `node`, giving its path (the downloaded file, or the one the rebuild prints), and open the address it prints.
+
 ## Supply chain
 
 Runtime dependencies are `@noble/curves` and `@noble/hashes` only; `workerd` and the Workers types are development tools. Versions are exact, install scripts are blocked and new packages must pass the age gate in `.npmrc`.
@@ -46,7 +54,7 @@ A limit on requests across all mailboxes needs a firewall rule on a zone, which 
 
 ## Status
 
-Both return paths are built and tested, and the site is live at https://wallet-proof.0xferit.workers.dev. It has no custom domain yet, so there is no limit across all mailboxes.
+Both return paths are built and tested, and the site is live at https://wallet-proof.0xferit.workers.dev. Local mode is built and tested; its first release waits for the Release workflow. It has no custom domain yet, so there is no limit across all mailboxes.
 
 ## Licence
 

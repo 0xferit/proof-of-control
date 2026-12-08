@@ -15,6 +15,11 @@ import { APP_NAME } from "./brand";
 
 const UNKNOWN_WALLET_LABEL = "I don't know their wallet yet";
 
+const openLine = (link: string) => `Open: ${link}`;
+
+const askLine = (name: string) =>
+  `${name} asks you to prove you control a wallet. Signing their short text is free and cannot move money.`;
+
 function durationLabel(seconds: number): string {
   const days = seconds / SECONDS_PER_DAY;
   const count = days >= 1 ? days : seconds / SECONDS_PER_HOUR;
@@ -67,6 +72,9 @@ export const copy = {
 
   create: {
     title: "Ask someone to prove they control a wallet",
+    localApp: "Want a request this site can never see?",
+    localAppLink: "Use the local app",
+    localMode: `Local mode: this page runs from the ${APP_NAME} app on your computer, not from a website.`,
     intro:
       "They sign a short text with their own wallet. That is free and cannot move money. You see the result on this page.",
     nameLabel: "Your name or business",
@@ -92,8 +100,9 @@ export const copy = {
 
   waiting: {
     title: "Send them this link",
-    shareText: (name: string, link: string) =>
-      `${name} asks you to prove you control a wallet. Signing their short text is free and cannot move money. Open: ${link}`,
+    shareText: (name: string, link: string) => `${askLine(name)} ${openLine(link)}`,
+    shareTextLocal: (name: string, link: string, releases: string, sha256: string | null) =>
+      `${askLine(name)} First start the ${APP_NAME} local app (get it at ${releases}${sha256 === null ? "" : `; its SHA-256 should be ${sha256}`}). ${openLine(link)} Then send back the answer link it gives you.`,
     share: "Share",
     copyLink: "Copy link",
     copyMessage: "Copy message",
@@ -165,6 +174,7 @@ export const copy = {
 
   sign: {
     title: "A request to prove you control a wallet",
+    localMode: `Local mode: this page runs from the ${APP_NAME} app on your computer, so no website sees your wallet.`,
     theirMessage: (name: string, reason: string) =>
       `Their message (not checked by us): From ${name}. Why: ${reason}.`,
     wallet: "Wallet",

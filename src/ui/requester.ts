@@ -11,9 +11,11 @@ import {
   extractCode,
   HEX_DIGITS_ONLY,
   HEX_PREFIX,
+  isLocalSite,
   KEY_BYTES,
   LIFETIME_SECONDS,
   type LifetimeCode,
+  LOCAL_APP_RELEASES,
   MILLISECONDS_PER_SECOND,
   messageToSign,
   NAME_MAX_CHARS,
@@ -31,6 +33,7 @@ import {
 } from "../protocol";
 import { copy } from "./copy";
 import { addressBlock, button, checkIcon, copyButton, el, field, showPage } from "./dom";
+import { fetchLocalAbout } from "./local-app";
 import { watchMailbox } from "./mailbox-watch";
 import { encodeQr, qrSvg } from "./qr";
 import { fragmentOf, ROUTES, withFragment } from "./routes";
@@ -230,6 +233,14 @@ export function showCreatePage(root: HTMLElement): void {
     root,
     el("h1", {}, copy.create.title),
     el("p", {}, copy.create.intro),
+    isLocalSite(siteOfPage())
+      ? el("p", { class: "hint", "data-testid": "local-mode" }, copy.create.localMode)
+      : el(
+          "p",
+          { class: "hint" },
+          `${copy.create.localApp} `,
+          el("a", { href: LOCAL_APP_RELEASES }, copy.create.localAppLink),
+        ),
     form,
     otherDevice,
   );
@@ -419,7 +430,36 @@ export function renderVerdict(verdict: Verdict, challenge: Challenge): HTMLEleme
   return card;
 }
 
+let waitingPageRequests = 0;
+
 function showWaitingPage(root: HTMLElement, challenge: Challenge, secret: Uint8Array): void {
+  waitingPageRequests += 1;
+  if (isLocalSite(siteOfPage())) {
+    const thisRequest = waitingPageRequests;
+    const requestedAt = location.href;
+    void fetchLocalAbout().then((about) => {
+      const stillTheLatestRequest =
+        waitingPageRequests === thisRequest && location.href === requestedAt;
+      if (stillTheLatestRequest) {
+        renderWaitingPage(root, challenge, secret, {
+          kind: "local",
+          sha256: about?.sha256 ?? null,
+        });
+      }
+    });
+  } else {
+    renderWaitingPage(root, challenge, secret, { kind: "hosted" });
+  }
+}
+
+type WaitingMode = { kind: "hosted" } | { kind: "local"; sha256: string | null };
+
+function renderWaitingPage(
+  root: HTMLElement,
+  challenge: Challenge,
+  secret: Uint8Array,
+  mode: WaitingMode,
+): void {
   const idHex = toHex(challenge.requestId);
   const privateCode = loadPrivateCode(idHex) ?? encodeLink({ type: "private", challenge, secret });
   const origin = location.origin;
@@ -458,12 +498,22 @@ function showWaitingPage(root: HTMLElement, challenge: Challenge, secret: Uint8A
     showVerdict(judged.verdict);
   };
 
+  const shareText =
+    mode.kind === "hosted"
+      ? copy.waiting.shareText(challenge.name, signerLink)
+      : copy.waiting.shareTextLocal(challenge.name, signerLink, LOCAL_APP_RELEASES, mode.sha256);
+  const pasteBlock = [
+    uncheckedNote,
+    paste.wrapper,
+    button(copy.waiting.check, () => void checkAnswer(), { "data-testid": "check-answer" }),
+  ];
+  const [pasteFirst, pasteLast] = mode.kind === "local" ? [pasteBlock, []] : [[], pasteBlock];
   const qr = encodeQr(signerLink);
   const sharePart =
     typeof navigator.share === "function"
       ? button(copy.waiting.share, () => {
           void navigator.share({
-            text: copy.waiting.shareText(challenge.name, signerLink),
+            text: shareText,
           });
         })
       : null;
@@ -471,18 +521,15 @@ function showWaitingPage(root: HTMLElement, challenge: Challenge, secret: Uint8A
   showPage(
     root,
     result,
+    ...pasteFirst,
     el("h1", {}, copy.waiting.title),
-    el(
-      "p",
-      { class: "message", "data-testid": "share-text" },
-      copy.waiting.shareText(challenge.name, signerLink),
-    ),
+    el("p", { class: "message", "data-testid": "share-text" }, shareText),
     el(
       "div",
       { class: "actions" },
       sharePart,
       copyButton(copy.waiting.copyLink, signerLink),
-      copyButton(copy.waiting.copyMessage, copy.waiting.shareText(challenge.name, signerLink)),
+      copyButton(copy.waiting.copyMessage, shareText),
     ),
     qr.ok &&
       el(
@@ -498,11 +545,12 @@ function showWaitingPage(root: HTMLElement, challenge: Challenge, secret: Uint8A
       copyButton(copy.waiting.savePrivate, privateLink),
       el("p", { class: "hint" }, copy.waiting.saveWarning),
     ),
-    uncheckedNote,
-    paste.wrapper,
-    button(copy.waiting.check, () => void checkAnswer(), { "data-testid": "check-answer" }),
+    ...pasteLast,
   );
 
+  if (mode.kind === "local") {
+    return;
+  }
   watchMailbox({
     requestIdHex: idHex,
     readToken: readToken(secret),
