@@ -100,6 +100,7 @@ export const copy = {
 
   waiting: {
     title: "Send them this link",
+    verifying: "Checking their answer.",
     cannotVerify:
       "This browser could not load the checker for their answer. Open this page in an up-to-date desktop browser.",
     shareText: (name: string, link: string) => `${askLine(name)} ${openLine(link)}`,

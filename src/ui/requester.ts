@@ -499,6 +499,24 @@ function renderWaitingPage(
     role: "alert",
     "data-testid": "checker-problem",
   });
+  const verifyingNote = el("p", {
+    class: "hint",
+    "aria-live": "polite",
+    "data-testid": "verifying",
+  });
+  let checksPending = 0;
+  const whileChecking = async <T>(judging: Promise<T>): Promise<T> => {
+    checksPending += 1;
+    verifyingNote.textContent = copy.waiting.verifying;
+    try {
+      return await judging;
+    } finally {
+      checksPending -= 1;
+      if (checksPending === 0) {
+        verifyingNote.textContent = "";
+      }
+    }
+  };
   const showVerdict = (verdict: Verdict): void => {
     if (verdict.kind === "unchecked" || verdict.kind === "unreadable") {
       uncheckedCount += 1;
@@ -529,7 +547,7 @@ function renderWaitingPage(
     if (file === undefined) {
       return;
     }
-    const judged = await judgeAnswerFile(file, challenge, secret);
+    const judged = await whileChecking(judgeAnswerFile(file, challenge, secret));
     if ("message" in judged) {
       fileProblem.textContent = judged.message;
       return;
@@ -558,7 +576,7 @@ function renderWaitingPage(
     mode.kind === "hosted"
       ? copy.waiting.shareText(challenge.name, signerLink)
       : copy.waiting.shareTextLocal(challenge.name, signerLink, LOCAL_APP_RELEASES, mode.sha256);
-  const fileBlock = [checkerProblem, uncheckedNote, dropZone];
+  const fileBlock = [verifyingNote, checkerProblem, uncheckedNote, dropZone];
   const [fileFirst, fileLast] = mode.kind === "local" ? [fileBlock, []] : [[], fileBlock];
   const qr = encodeQr(signerLink);
   const sharePart =
@@ -609,7 +627,9 @@ function renderWaitingPage(
     isShown: () => result.isConnected,
     onAnswers: async (fresh) => {
       for (const answer of fresh) {
-        const verdict = await judgeEnvelope(answer.sealed, challenge, secret, answer.receivedAt);
+        const verdict = await whileChecking(
+          judgeEnvelope(answer.sealed, challenge, secret, answer.receivedAt),
+        );
         if (verdict === null) {
           checkerProblem.textContent = copy.waiting.cannotVerify;
         } else {

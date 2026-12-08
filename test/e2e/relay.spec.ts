@@ -20,6 +20,7 @@ import {
   toHex,
   WRITES_PER_MINUTE,
 } from "../../src/protocol";
+import { sealBytes } from "../../src/protocol/seal";
 import {
   API_ROOT,
   answerPath,
@@ -40,6 +41,7 @@ import {
   NAME,
   PROVING_WAIT_MS,
   signerPage,
+  WASM_REQUESTS,
 } from "../support/flows";
 import { addressOfKey } from "../support/sign";
 import { RELAY_SITE } from "../support/site";
@@ -74,6 +76,7 @@ function digestOf(sealed: Uint8Array): string {
 }
 
 const BINARY = { "Content-Type": OCTET_STREAM_MEDIA_TYPE };
+const VERSION_ONE = 1;
 
 function postSealed(
   request: APIRequestContext,
@@ -329,4 +332,50 @@ test("29. a proof the relay receives after the request ran out is reported as to
     timeout: PROVING_WAIT_MS,
   });
   await expect(page.getByTestId("done")).toHaveCount(0);
+});
+
+test("30. a version 1 answer on the relay shows as an answer that could not be checked", async ({
+  page,
+  request,
+}) => {
+  const link = await createRequest(page);
+  const code = extractCode(new URL(link).hash);
+  const decoded = code === null ? null : decodeLink(code);
+  if (decoded === null || !decoded.ok) throw new Error("the signer link does not decode");
+  const { challenge } = decoded.value;
+  const versionOne = await sealBytes(challenge, new Uint8Array([VERSION_ONE, ...randomSealed()]));
+  const posted = await request.post(mailboxPath(toHex(challenge.requestId)), {
+    headers: { ...BINARY, ...clientAt(1) },
+    data: Buffer.from(versionOne),
+  });
+  expect(posted.status()).toBe(RELAY_STATUS.created);
+  await expect(page.getByTestId("unchecked-count")).toHaveText("1 answer could not be checked.", {
+    timeout: POLL_WAIT_MS,
+  });
+  await expect(page.getByTestId("verdict")).toHaveCount(0);
+});
+
+test("31. the waiting page says it is checking while the checker loads", async ({
+  browser,
+  page,
+}) => {
+  let releaseChecker = (): void => {};
+  const checkerHeld = new Promise<void>((resolve) => {
+    releaseChecker = resolve;
+  });
+  await page.route(WASM_REQUESTS, async (route) => {
+    await checkerHeld;
+    await route.continue();
+  });
+  const link = await createRequest(page);
+  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
+  await signer.page.getByTestId("continue").click();
+  await expect(page.getByTestId("verifying")).toHaveText("Checking their answer.", {
+    timeout: PROVING_WAIT_MS,
+  });
+  releaseChecker();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
+    timeout: PROVING_WAIT_MS,
+  });
+  await expect(page.getByTestId("verifying")).toBeEmpty();
 });
