@@ -13,6 +13,7 @@ export {
   encodeAnswerFile,
 } from "./answer-file";
 export { decodeBase58, encodeBase58 } from "./base58";
+export { containsBytes, proofFreeOf } from "./bytes";
 export {
   type ChallengeInput,
   checkFreshness,

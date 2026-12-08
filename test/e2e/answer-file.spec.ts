@@ -104,7 +104,7 @@ test("2. the signer page names the site, marks the name unchecked and shows the 
   const link = await createRequest(page);
   const signer = await signerPage(browser, link, {});
   await expect(signer.page.getByTestId("host")).toHaveText(SITE.host);
-  await expect(signer.page.getByTestId("their-message")).toContainText("(not checked by us)");
+  await expect(signer.page.getByTestId("their-message")).toContainText("not checked by us");
   await expect(signer.page.locator(".address")).toHaveAttribute("data-address", ADDRESS_A);
   await expect(signer.page.getByTestId("continue")).toBeVisible();
 });
@@ -323,6 +323,7 @@ test("20. a bad answer file given after a good one does not replace the saved re
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
     timeout: ZK_WAIT_MS,
   });
+  await expect(page.getByTestId("waiting-status")).toHaveCount(0);
 });
 
 test("22. a request that runs out while the wallet is open is not sealed or sent", async ({
@@ -351,7 +352,7 @@ test("30. a file for another request is refused with its message", async ({ page
   await page.getByRole("button", { name: "Yes" }).click();
   await chooseAnswerFile(page, await craftedAnswerFile(theirs.challenge, KEY_A));
   await expect(page.getByTestId("answer-file-problem")).toHaveText(
-    "This answer belongs to a different request.",
+    "This reply belongs to a different request.",
   );
   await expect(page.getByTestId("verdict")).toHaveCount(0);
 });

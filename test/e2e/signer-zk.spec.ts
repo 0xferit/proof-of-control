@@ -100,6 +100,9 @@ test("the relayed answer carries a proof and not the signature", async ({ browse
   expect(proof.length).toBeGreaterThan(SIGNATURE_BYTES);
   expect(contains(proof, compactSignature(signature))).toBe(false);
   expect(contains(proof, publicKey)).toBe(false);
+  const receipt = signer.page.getByTestId("receipt");
+  await expect(receipt).toContainText(`${sealed.length.toLocaleString("en")} bytes`);
+  await expect(receipt).toContainText("None is in it");
 });
 
 test("a waiting page that cannot load the checker says so for a relayed proof", async ({

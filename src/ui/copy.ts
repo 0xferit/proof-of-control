@@ -55,6 +55,9 @@ const addressProblems: Record<AddressProblem, string> = {
   "bad-length": MALFORMED_ADDRESS,
 };
 
+const SIGNER_STAGES = { connect: "Connect", sign: "Sign", prepare: "Prepare", send: "Send" };
+type SignerStage = keyof typeof SIGNER_STAGES;
+
 /** The wording of the pages. Wording is part of the design; see the design notes. */
 export const copy = {
   brand: APP_NAME,
@@ -72,9 +75,10 @@ export const copy = {
 
   create: {
     title: "Ask someone to prove they control a wallet",
-    localApp: "Want a request this site can never see?",
+    localApp:
+      "Proofs are encrypted in the browser before they are sent, so the relay cannot read them. Prefer code that runs from your own computer, not from a web app?",
     localAppLink: "Use the local app",
-    localMode: `Local mode: this page runs from the ${APP_NAME} app on your computer, not from a website.`,
+    localMode: `Local mode: this page runs from the ${APP_NAME} app on your computer, not from a web app.`,
     intro:
       "They sign a short text with their own wallet. That is free and cannot move money. You see the result on this page.",
     nameLabel: "Your name or business",
@@ -83,14 +87,15 @@ export const copy = {
     reasonHint: "A few words, for example: Before a payment.",
     reasonChips: ["Before a payment", "To confirm an account", "To give you access"],
     walletLabel: "Which wallet should they prove?",
-    walletHint: "Paste the address you expect. We check that they sign with exactly this wallet.",
+    walletHint: "Paste the address you expect. They must sign with exactly this one.",
     unknownWallet: UNKNOWN_WALLET_LABEL,
     walletPlaceholder: `${HEX_PREFIX}...`,
     lifetimeLabel: "How long should the request last?",
     lifetimes: lifetimeLabels,
-    previewHeading: "What their wallet will show",
+    previewHeading: "See what their wallet will show",
     previewNote:
       "A sample. The final text has the wallet's own address, this request's code and its exact times.",
+    previewAddress: "(their wallet's address)",
     previewWaiting: "Fill in the form to see the text.",
     submit: "Create link",
     otherDevice: "Made a request in another app or on another device? Open your private link.",
@@ -98,25 +103,49 @@ export const copy = {
     privateLinkLabel: "Your private link",
   },
 
+  stages: {
+    requester: {
+      send: "You send a link",
+      reply: "They reply",
+      result: "You see the result",
+    },
+    signer: SIGNER_STAGES,
+  },
+  disclosure: {
+    here: "On this computer",
+    there: (name: string) => `What ${name} receives`,
+    notSent: "not sent",
+    rows: [
+      { item: "Private key", here: "in your wallet", there: null },
+      { item: "Signature", here: "made here", there: null },
+      { item: "Public key", here: "worked out here", there: null },
+      { item: "Address, network", here: "in the text you sign", there: "the same" },
+      { item: "Proof", here: "made here", there: "that this wallet signed" },
+    ],
+  },
   waiting: {
     title: "Send them this link",
-    verifying: "Checking their answer.",
+    watching: "Waiting for their reply. This page checks by itself, so keep it open.",
+    watchingLocal: "Waiting for their reply file. Choose or drop it below when they send it.",
+    sendAgain: "Send the link again",
+    keepHeading: "Keep this request for another device",
+    verifying: "Checking their reply.",
     cannotVerify:
-      "This browser could not load or run the checker for their answer. Open this page in an up-to-date desktop browser.",
+      "This browser could not load or run the checker for their reply. Open this page in an up-to-date desktop browser.",
     shareText: (name: string, link: string) => `${askLine(name)} ${openLine(link)}`,
     shareTextLocal: (name: string, link: string, releases: string, sha256: string | null) =>
-      `${askLine(name)} First start the ${APP_NAME} local app (get it at ${releases}${sha256 === null ? "" : `; its SHA-256 should be ${sha256}`}). ${openLine(link)} Then send back the answer file it gives you.`,
+      `${askLine(name)} First start the ${APP_NAME} local app (get it at ${releases}${sha256 === null ? "" : `; its SHA-256 should be ${sha256}`}). ${openLine(link)} Then send back the file it gives you.`,
     share: "Share",
     copyLink: "Copy link",
     copyMessage: "Copy message",
     savePrivate: "Save my private link",
-    saveWarning: "Anyone with this link can see the answer. Do not send it to the wallet owner.",
+    saveWarning: "Anyone with this link can see the reply. Do not send it to the wallet owner.",
     notSaved:
       "This browser cannot keep your request. Save your private link now, or you will lose this page.",
-    fileLabel: "If they send you an answer file, choose it or drop it here.",
+    fileLabel: "If they send you a reply file, choose it or drop it here.",
     notFound: "We cannot find this request on this device. Open your private link.",
     unchecked: (count: number) =>
-      count === 1 ? "1 answer could not be checked." : `${count} answers could not be checked.`,
+      count === 1 ? "1 reply could not be checked." : `${count} replies could not be checked.`,
     makeOwn: "Make my own request",
   },
 
@@ -136,15 +165,17 @@ export const copy = {
   },
 
   answerFile: {
-    damaged: `This is not a ${APP_NAME} answer file, or it is damaged. Ask them to send it again.`,
-    otherRequest: "This answer belongs to a different request.",
-    newerVersion: "This answer file was made with a newer version of this tool. Reload the page.",
+    damaged: `This is not a ${APP_NAME} reply file, or it is damaged. Ask them to send it again.`,
+    otherRequest: "This reply belongs to a different request.",
+    newerVersion: "This reply file was made with a newer version of this tool. Reload the page.",
   },
 
   verdict: {
     signed: "Signed by the wallet you asked about",
     caveat:
       "Whoever had your link could have passed it to the real owner. This does not show who they are, that they are the person you are talking to, that nobody else can use this wallet, or that it holds money.",
+    expertsProof:
+      "This shows that whoever replied could make the key behind this address sign your request. You received a zero-knowledge proof: their signature and public key were never sent to this page or to the relay.",
     expertsHeading: "Details for experts",
     expertsIssued: (when: string) => `Issued At = request time: ${when}`,
     answered: "They answered with this wallet:",
@@ -157,10 +188,10 @@ export const copy = {
     lookAlike:
       "This wallet looks like the one you asked about but is a different wallet. Look-alike wallets are a common scam. Do not send money to it.",
     late: "This proof was checked after the request ran out. Ask them to send a new one.",
-    unchecked: "We could not check this answer.",
+    unchecked: "We could not check this reply.",
     uncheckedHelp: "Ask them to try again, with a different wallet app or browser if needed.",
-    unreadable: "This answer cannot be read here.",
-    newerVersion: "This answer was made with a newer version of this tool. Reload the page.",
+    unreadable: "This reply cannot be read here.",
+    newerVersion: "This reply was made with a newer version of this tool. Reload the page.",
     notice: (reason: NoticeReason): string => {
       switch (reason) {
         case "smart-wallet":
@@ -178,21 +209,44 @@ export const copy = {
 
   sign: {
     title: "A request to prove you control a wallet",
-    localMode: `Local mode: this page runs from the ${APP_NAME} app on your computer, so no website sees your wallet.`,
-    theirMessage: (name: string, reason: string) =>
-      `Their message (not checked by us): From ${name}. Why: ${reason}.`,
+    localMode: `Local mode: this page runs from the ${APP_NAME} app on your computer, so no web app sees your wallet.`,
+    from: "From",
+    notChecked: "not checked by us",
+    why: "Why",
     wallet: "Wallet",
-    validUntil: (when: string) => `This request is valid until ${when}.`,
+    until: "Valid until",
+    nextHeading: "What happens when you continue",
+    receiptHeading: "What was sent",
+    receiptFileHeading: "What is in the file",
+    carriers: { upload: "upload", file: "file" },
+    receiptSent: (carrier: string, bytes: string) =>
+      `One ${carrier} of ${bytes} bytes. It holds, encrypted, your proof of wallet control, your wallet address and the network named in the text you signed.`,
+    receiptNote: (carrier: string, bytes: string) =>
+      `One ${carrier} of ${bytes} bytes. It holds your note, encrypted, and no address, signature or key.`,
+    receiptChecked:
+      "Before sending, this page searched the proof for each half of your signature and of your public key. None is in it.",
+    verifyHeading: "Check it yourself",
+    verifySteps: [
+      "Open your browser's developer tools on the Network tab before you continue. The only thing this page uploads is what is described here, at the size shown; it is sent again if the connection drops.",
+      "The upload is encrypted for the person who asked, so its contents look random.",
+    ],
+    verifyLocal: "Or use the local app: nothing is uploaded, and you send the file yourself.",
+    verifyLocalLink: "Get the local app",
     anyWallet: "Any wallet you choose",
     onlyIf: (name: string) =>
       `Only continue if ${name} itself sent you this link and you expected it.`,
-    step1:
-      "1. Your wallet asks to connect, sharing your address. It may say the site can suggest transactions; this page never will.",
-    step2: "2. Your wallet asks you to sign a short text. That is free and cannot move money.",
+    steps: {
+      connect:
+        "Your wallet asks to connect, sharing your address. It may say the site can suggest transactions; this page never will.",
+      sign: "Your wallet asks you to sign a short text. That is free and cannot move money.",
+      prepare:
+        "This page turns your signature into a proof. That takes a few seconds, and the signature itself never leaves this page.",
+      send: "Of yours, only the proof, your wallet address and the network named in that text are sent to them, encrypted.",
+    } satisfies Record<SignerStage, string>,
     theyLearn:
-      "They learn this wallet's address, so they can see its balance and history, and get a signed note they can show to others.",
+      "They learn this wallet's address, so they can see its balance and history, and get a proof they can show to others.",
     keyPrivacy:
-      "Nobody, them included, learns your wallet's public key from this answer. It stays private only until this wallet sends a transaction or gives a signature to another site or app.",
+      "Nobody, them included, learns your wallet's public key from this proof. It stays private only until this wallet sends a transaction or gives a signature to another site or app.",
     continue: "Continue with my wallet",
     noWallet: "I don't have my wallet on this device",
     expired:
@@ -201,7 +255,7 @@ export const copy = {
       "This request is dated in the future. The date on this device or theirs may be off. Ask for a new link.",
     computerTitle: "Open this link on a computer",
     useComputer:
-      "Answering needs a computer: preparing the proof takes more than a phone or tablet can do. Copy this link and open it in a browser on a computer that has your wallet.",
+      "This needs a computer: preparing the proof of wallet control takes more than a phone or tablet can do. Copy this link and open it in a browser on a computer that has your wallet.",
     reachTitle: "Open this link where your wallet is",
     reachComputer:
       "Is your wallet in another browser or on another computer? Copy this link and open it in a browser on a computer that has your wallet.",
@@ -230,21 +284,22 @@ export const copy = {
     letKnow: (name: string) => `Let ${name} know`,
     noteReady: "Send this note to them. It contains no address.",
     handoffTitle: (name: string) =>
-      `Almost done: send your answer to ${name} the way you got the request.`,
+      `Almost done: send the file to ${name} the way you got the request.`,
     handoffHint:
-      "Send the answer file in the chat or email where you got their request. Nothing else is needed, and you can close this page afterwards.",
+      "Send the file in the chat or email where you got their request. Nothing else is needed, and you can close this page afterwards.",
     disconnected: "We disconnected this page from your wallet.",
     scamWarning:
       "Anyone who now asks you to sign something else or type your recovery phrase is a scammer.",
-    sendAnswer: "Send answer file",
-    downloadAnswer: "Download answer file",
+    sendAnswer: "Send the file",
+    downloadAnswer: "Download the file",
     disconnectManually: "You can disconnect this site in your wallet's settings.",
     lateAnswer: "The request ran out while you were signing. Ask for a new link.",
-    preparingProof: "Preparing your answer. This takes a few seconds.",
+    preparingProof: "Preparing your proof of wallet control. This takes a few seconds.",
     proofFailed:
-      "This browser could not prepare your answer. Try again in an up-to-date desktop browser, or let them know.",
-    lateDelivery: "The request ran out before your answer arrived. Ask for a new link.",
-    doneTitle: (name: string) => `Done. Your answer is on its way to ${name}.`,
+      "This browser could not prepare your proof. Try again in an up-to-date desktop browser, or let them know.",
+    lateDelivery: "The request ran out before your proof arrived. Ask for a new link.",
+    doneTitle: (name: string) => `Done. Your proof of wallet control is on its way to ${name}.`,
+    doneNoteTitle: (name: string) => `Done. Your note is on its way to ${name}.`,
     doneProof: (name: string) => `${name} will be able to see that you control this wallet:`,
     doneNote: (name: string) => `${name} will receive your note. It contains no address.`,
   },

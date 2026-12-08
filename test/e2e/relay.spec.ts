@@ -330,7 +330,7 @@ test("29. a proof the relay receives after the request ran out is reported as to
   await installTestWallet(page, { privateKeys: [KEY_A] });
   await page.goto(link);
   await page.getByTestId("continue").click();
-  await expect(page.getByTestId("problem")).toContainText("ran out before your answer arrived", {
+  await expect(page.getByTestId("problem")).toContainText("ran out before your proof arrived", {
     timeout: ZK_WAIT_MS,
   });
   await expect(page.getByTestId("done")).toHaveCount(0);
@@ -351,7 +351,7 @@ test("30. a version 1 answer on the relay shows as an answer that could not be c
     data: Buffer.from(versionOne),
   });
   expect(posted.status()).toBe(RELAY_STATUS.created);
-  await expect(page.getByTestId("unchecked-count")).toHaveText("1 answer could not be checked.", {
+  await expect(page.getByTestId("unchecked-count")).toHaveText("1 reply could not be checked.", {
     timeout: POLL_WAIT_MS,
   });
   await expect(page.getByTestId("verdict")).toHaveCount(0);
@@ -372,7 +372,7 @@ test("31. the waiting page says it is checking while the checker loads", async (
   const link = await createRequest(page);
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await signer.page.getByTestId("continue").click();
-  await expect(page.getByTestId("verifying")).toHaveText("Checking their answer.", {
+  await expect(page.getByTestId("verifying")).toHaveText("Checking their reply.", {
     timeout: ZK_WAIT_MS,
   });
   releaseChecker();

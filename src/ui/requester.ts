@@ -37,7 +37,18 @@ import {
 } from "../protocol";
 import { fetchZk, type Zk } from "../zk";
 import { copy } from "./copy";
-import { addressBlock, button, checkIcon, copyButton, el, field, showPage } from "./dom";
+import {
+  addressBlock,
+  button,
+  checkIcon,
+  copyButton,
+  el,
+  field,
+  redacted,
+  showPage,
+  split,
+  stages,
+} from "./dom";
 import { fetchLocalAbout } from "./local-app";
 import { watchMailbox } from "./mailbox-watch";
 import { fragmentOf, ROUTES, withFragment } from "./routes";
@@ -133,10 +144,14 @@ export function showCreatePage(root: HTMLElement): void {
       el("label", { for: LIFETIME_ID }, copy.create.lifetimeLabel),
       lifetime,
     ),
-    el("h2", {}, copy.create.previewHeading),
-    el("p", { class: "hint" }, copy.create.previewNote),
-    preview,
-    submit,
+    el(
+      "details",
+      {},
+      el("summary", {}, copy.create.previewHeading),
+      el("p", { class: "hint" }, copy.create.previewNote),
+      preview,
+    ),
+    el("div", { class: "actions" }, submit),
   );
 
   const readControls = () => ({
@@ -188,11 +203,15 @@ export function showCreatePage(root: HTMLElement): void {
       name: controls.name.value,
       reason: controls.reason.value,
     };
-    preview.textContent = messageToSign(
+    const sample = messageToSign(
       shown,
       { address: shown.expected ?? ZERO_ADDRESS, chainId: PREVIEW_CHAIN_ID },
       siteOfPage(),
     );
+    preview.textContent =
+      shown.expected === null
+        ? sample.replace(`\n${ZERO_ADDRESS}\n`, `\n${copy.create.previewAddress}\n`)
+        : sample;
   };
 
   for (const control of [name.input, reason.input, wallet.input, unknown, lifetime]) {
@@ -235,18 +254,23 @@ export function showCreatePage(root: HTMLElement): void {
 
   showPage(
     root,
-    el("h1", {}, copy.create.title),
-    el("p", {}, copy.create.intro),
-    isLocalSite(siteOfPage())
-      ? el("p", { class: "hint", "data-testid": "local-mode" }, copy.create.localMode)
-      : el(
-          "p",
-          { class: "hint" },
-          `${copy.create.localApp} `,
-          el("a", { href: LOCAL_APP_RELEASES }, copy.create.localAppLink),
-        ),
-    form,
-    otherDevice,
+    stages(copy.stages.requester, "send"),
+    split(
+      [
+        el("h1", {}, copy.create.title),
+        el("p", {}, copy.create.intro),
+        isLocalSite(siteOfPage())
+          ? el("p", { class: "hint", "data-testid": "local-mode" }, copy.create.localMode)
+          : el(
+              "p",
+              { class: "hint" },
+              `${copy.create.localApp} `,
+              el("a", { href: LOCAL_APP_RELEASES }, copy.create.localAppLink),
+            ),
+        otherDevice,
+      ],
+      [form],
+    ),
   );
 }
 
@@ -414,6 +438,14 @@ export function renderVerdict(verdict: Verdict, challenge: Challenge): HTMLEleme
           {},
           el("summary", {}, copy.verdict.expertsHeading),
           el("p", {}, copy.verdict.expertsIssued(formatWhen(challenge.createdAt))),
+          el("p", {}, copy.verdict.expertsProof),
+          el(
+            "ul",
+            { class: "withheld" },
+            ...copy.disclosure.rows
+              .filter((row) => row.there === null)
+              .map((row) => el("li", {}, `${row.item} `, redacted())),
+          ),
         ),
       );
       break;
@@ -527,6 +559,20 @@ function renderWaitingPage(
     }
     saveVerdict(idHex, verdict);
     result.replaceChildren(renderVerdict(verdict, challenge));
+    showAnswered();
+  };
+
+  const progress = el("div", {}, stages(copy.stages.requester, "reply"));
+  const status = el(
+    "p",
+    { class: "status", "data-testid": "waiting-status" },
+    mode.kind === "local" ? copy.waiting.watchingLocal : copy.waiting.watching,
+  );
+  const sharing = el("details", { class: "sharing", open: "open" });
+  const showAnswered = (): void => {
+    progress.replaceChildren(stages(copy.stages.requester, null));
+    status.remove();
+    sharing.removeAttribute("open");
   };
 
   const stored = loadVerdict(idHex);
@@ -589,10 +635,8 @@ function renderWaitingPage(
         })
       : null;
 
-  showPage(
-    root,
-    result,
-    ...fileFirst,
+  sharing.append(
+    el("summary", {}, copy.waiting.sendAgain),
     el("h1", {}, copy.waiting.title),
     el("p", { class: "message", "data-testid": "share-text" }, shareText),
     el(
@@ -602,16 +646,30 @@ function renderWaitingPage(
       copyButton(copy.waiting.copyLink, signerLink),
       copyButton(copy.waiting.copyMessage, shareText),
     ),
-    el(
-      "div",
-      { class: "save" },
-      !storageIsAvailable() && el("p", { class: "warning", role: "alert" }, copy.waiting.notSaved),
-      copyButton(copy.waiting.savePrivate, privateLink),
-      el("p", { class: "hint" }, copy.waiting.saveWarning),
+  );
+  showPage(
+    root,
+    progress,
+    split(
+      [result, status, ...fileFirst, sharing],
+      [
+        ...fileLast,
+        !storageIsAvailable() &&
+          el("p", { class: "warning", role: "alert" }, copy.waiting.notSaved),
+        el(
+          "details",
+          { class: "save" },
+          el("summary", {}, copy.waiting.keepHeading),
+          copyButton(copy.waiting.savePrivate, privateLink),
+          el("p", { class: "hint" }, copy.waiting.saveWarning),
+        ),
+      ],
     ),
-    ...fileLast,
   );
 
+  if (stored !== null) {
+    showAnswered();
+  }
   if (mode.kind === "local") {
     return;
   }
