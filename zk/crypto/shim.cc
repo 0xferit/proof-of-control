@@ -1,6 +1,7 @@
 // The OpenSSL calls Longfellow makes, for builds without OpenSSL: SHA-256 per FIPS 180-4
 // (https://csrc.nist.gov/pubs/fips/180-4/upd1/final), AES-256 encryption per FIPS 197
 // (https://csrc.nist.gov/pubs/fips/197/final) and RAND_bytes from getentropy.
+#include <climits>
 #include <cstddef>
 #include <cstring>
 
@@ -17,7 +18,7 @@ constexpr size_t kSha256Rounds = 64;
 constexpr size_t kSha256LengthBytes = sizeof(SHA256_CTX::length);
 constexpr size_t kSha256PaddingEnd = kSha256BlockBytes - kSha256LengthBytes;
 constexpr size_t kWordBytes = sizeof(uint32_t);
-constexpr size_t kBitsPerByte = 8;
+constexpr size_t kBitsPerByte = CHAR_BIT;
 constexpr int kWordBits = int(kWordBytes * kBitsPerByte);
 constexpr uint32_t kByteMask = (1u << kBitsPerByte) - 1;
 enum WorkingVariable { kA, kB, kC, kD, kE, kF, kG, kH };

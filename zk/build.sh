@@ -6,7 +6,12 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LIB="$ROOT/vendor/longfellow-zk/lib"
 OUT="${ZK_BUILD_DIR:-$ROOT/.zk-build}"
 CXXFLAGS=(-std=c++17 -O3 -Wno-deprecated-declarations -I "$LIB" -I "$ROOT/zk")
-TESTS=(crypto_test)
+LONGFELLOW_SOURCES=(
+  algebra/crt.cc algebra/nat.cc ec/p256k1.cc util/crypto.cc util/log.cc
+  circuits/tests/sha3/sha3_reference.cc circuits/tests/sha3/sha3_round_constants.cc
+  circuits/tests/sha3/sha3_witness.cc
+)
+CIRCUIT_SOURCES=("$ROOT/zk/api.cc" "${LONGFELLOW_SOURCES[@]/#/$LIB/}")
 
 openssl_flags() {
   local prefix=""
@@ -20,13 +25,20 @@ openssl_flags() {
   fi
 }
 
+compile() {
+  local binary=$1
+  shift
+  c++ "${CXXFLAGS[@]}" "$@" "${CRYPTO_FLAGS[@]}" -o "$binary"
+}
+
 run_tests() {
-  local label=$1
-  mkdir -p "$OUT/$label"
-  for test in "${TESTS[@]}"; do
-    c++ "${CXXFLAGS[@]}" "$ROOT/zk/test/$test.cc" "${CRYPTO_FLAGS[@]}" -o "$OUT/$label/$test"
-    "$OUT/$label/$test"
-  done
+  local dir="$OUT/$1"
+  local crypto_test="$dir/crypto_test" circuit_test="$dir/circuit_test"
+  mkdir -p "$dir"
+  compile "$crypto_test" "$ROOT/zk/test/crypto_test.cc"
+  "$crypto_test"
+  compile "$circuit_test" "$ROOT/zk/test/circuit_test.cc" "${CIRCUIT_SOURCES[@]}"
+  "$circuit_test" "$ROOT/zk/test/vectors.txt"
 }
 
 mode_native-test() {

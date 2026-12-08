@@ -21,13 +21,22 @@ export function signPersonalMessage(privateKeyHex: string, text: string): Uint8A
   return signature;
 }
 
+/** The 64-byte `x || y` public key of a secret key, without the uncompressed-point prefix. */
+export function uncompressedPublicKey(secretKey: Uint8Array): Uint8Array {
+  return secp256k1.getPublicKey(secretKey, false).slice(UNCOMPRESSED_PREFIX_BYTES);
+}
+
+/** The 20-byte Ethereum address of an `x || y` public key: the end of its Keccak-256 hash. */
+export function addressOfPublicKey(publicKey: Uint8Array): Uint8Array {
+  const hash = keccak_256(publicKey);
+  return hash.slice(hash.length - ADDRESS_BYTES);
+}
+
 /** The checksummed address of a hex private key. */
 export function addressOfKey(privateKeyHex: string) {
   const key = fromHex(privateKeyHex);
   if (key === null) {
     throw new Error("private key is not hex");
   }
-  const publicKey = secp256k1.getPublicKey(key, false).slice(UNCOMPRESSED_PREFIX_BYTES);
-  const hash = keccak_256(publicKey);
-  return toChecksumAddress(hash.slice(hash.length - ADDRESS_BYTES));
+  return toChecksumAddress(addressOfPublicKey(uncompressedPublicKey(key)));
 }
