@@ -116,10 +116,10 @@ export const copy = {
     there: (name: string) => `What ${name} receives`,
     notSent: "not sent",
     rows: [
-      { item: "Private key", here: "stays in your wallet", there: null },
-      { item: "Signature", here: "made and used here", there: null },
+      { item: "Private key", here: "in your wallet", there: null },
+      { item: "Signature", here: "made here", there: null },
       { item: "Public key", here: "worked out here", there: null },
-      { item: "Address and network", here: "named in the text you sign", there: "the same" },
+      { item: "Address, network", here: "in the text you sign", there: "the same" },
       { item: "Proof", here: "made here", there: "that this wallet signed" },
     ],
   },

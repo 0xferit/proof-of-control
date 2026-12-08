@@ -561,7 +561,7 @@ summary {
 }
 
 .disclosure :is(th, td):last-child {
-  width: 40%;
+  width: 38%;
   border-left: 2px dashed var(--line);
   background: var(--card);
 }
