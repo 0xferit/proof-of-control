@@ -35,6 +35,7 @@ import {
 import { ROUTES, withFragment } from "../../src/ui/routes";
 import { KEY_A } from "../support/fixtures";
 import {
+  chooseReplyFile,
   createRequest,
   downloadReplyFile,
   dropReplyFile,
@@ -282,6 +283,28 @@ test("24. a refused relay gives the signer a file, and dropping it on the waitin
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
   await dropReplyFile(page, await downloadReplyFile(signer.page));
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
+    timeout: ZK_WAIT_MS,
+  });
+});
+
+test("24b. a signer who asks for a file uploads nothing, and the file gives the requester the verdict", async ({
+  browser,
+  page,
+}) => {
+  const link = await createRequest(page);
+  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
+  const uploads: string[] = [];
+  signer.page.on("request", (sent) => {
+    if (sent.method() === "POST") uploads.push(sent.url());
+  });
+  await signer.page.getByTestId("file-only").check();
+  await signer.page.getByTestId("continue").click();
+  await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
+  const file = await downloadReplyFile(signer.page);
+  expect(uploads).toEqual([]);
+  await expect(page.getByTestId("verdict")).toHaveCount(0);
+  await chooseReplyFile(page, file);
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
     timeout: ZK_WAIT_MS,
   });

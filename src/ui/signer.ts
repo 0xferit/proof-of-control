@@ -65,6 +65,7 @@ const MISMATCHES_BEFORE_DEVICE_ADVICE = 1;
 const deviceAdviceDue = (session: { mismatches: number }): boolean =>
   session.mismatches > MISMATCHES_BEFORE_DEVICE_ADVICE;
 const ACCOUNTS_PERMISSION = [{ eth_accounts: {} }];
+const FILE_ONLY_ID = "file-only";
 
 type Session = {
   root: HTMLElement;
@@ -73,6 +74,7 @@ type Session = {
   wallet: WalletInfo | null;
   mismatches: number;
   busy: boolean;
+  fileOnly: boolean;
   zk: Promise<Zk | null>;
 };
 
@@ -126,6 +128,7 @@ export function showSignerPage(root: HTMLElement): void {
     wallet: null,
     mismatches: 0,
     busy: false,
+    fileOnly: false,
     zk: fetchZk(),
   };
   showIntro(session);
@@ -137,6 +140,20 @@ function showComputerPage(root: HTMLElement): void {
     el("h1", {}, copy.sign.computerTitle),
     el("p", { "data-testid": "use-computer" }, copy.sign.useComputer),
     copyButton(copy.waiting.copyLink, location.href),
+  );
+}
+
+function fileOnlyChoice(session: Session): HTMLElement {
+  const box = el("input", { id: FILE_ONLY_ID, type: "checkbox", "data-testid": FILE_ONLY_ID });
+  box.checked = session.fileOnly;
+  box.addEventListener("change", () => {
+    session.fileOnly = box.checked;
+  });
+  return el(
+    "div",
+    { class: "check-row" },
+    box,
+    el("label", { for: FILE_ONLY_ID }, copy.sign.fileOnly),
   );
 }
 
@@ -179,6 +196,7 @@ function showIntro(session: Session): void {
         ),
         el("p", { class: "warning" }, copy.sign.onlyIf(challenge.name)),
         el("div", { class: "actions" }, continueButton),
+        !isLocalSite(site) && fileOnlyChoice(session),
         button(copy.sign.noWallet, () => showReachingWallet(session), { class: "link" }),
       ],
       [
@@ -465,9 +483,10 @@ function letKnowButton(session: Session, reason: NoticeReason): HTMLButtonElemen
 async function deliver(session: Session, plaintext: Plaintext): Promise<void> {
   const { challenge } = session;
   const sealed = await sealReply(challenge, plaintext);
-  const sent = isLocalSite(session.site)
-    ? undefined
-    : await postReply(toHex(challenge.requestId), sealed);
+  const sent =
+    isLocalSite(session.site) || session.fileOnly
+      ? undefined
+      : await postReply(toHex(challenge.requestId), sealed);
   const disconnected = await revokeBestEffort(session);
   if (sent === undefined || !sent.ok) {
     const file = new File(

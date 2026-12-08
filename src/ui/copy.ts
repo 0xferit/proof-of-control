@@ -260,6 +260,7 @@ export const copy = {
     keyPrivacy:
       "Nobody, them included, learns your wallet's public key from this proof. It stays private only until this wallet sends a transaction or gives a signature to another site or app.",
     continue: "Continue with my wallet",
+    fileOnly: "Don't upload my proof. Give me a file to send myself.",
     noWallet: "I don't have my wallet on this device",
     expired:
       "This request has run out. If that seems wrong, the date on this device or theirs may be off. Ask for a new link.",
