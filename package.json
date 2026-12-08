@@ -20,7 +20,9 @@
     "check:dependencies": "node scripts/check-dependencies.mjs && npm audit --audit-level=low",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e && npm run check:dependencies",
     "dev": "vite",
-    "deploy": "node scripts/deploy.mjs"
+    "deploy": "node scripts/deploy.mjs",
+    "zk:build": "zk/build.sh wasm",
+    "zk:check": "zk/build.sh check"
   },
   "dependencies": {
     "@noble/curves": "2.4.0",

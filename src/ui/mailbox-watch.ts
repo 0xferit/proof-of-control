@@ -32,8 +32,8 @@ export function watchMailbox({ requestIdHex, readToken, isShown, onAnswers }: Wa
     checking = true;
     try {
       if (!document.hidden) {
-        const listed = await fetchAnswers(requestIdHex, readToken);
-        const fresh = listed.ok ? listed.value.filter((answer) => !delivered.has(answer.key)) : [];
+        const fetched = await fetchAnswers(requestIdHex, readToken, delivered);
+        const fresh = fetched.ok ? fetched.value : [];
         for (const answer of fresh) {
           delivered.add(answer.key);
         }

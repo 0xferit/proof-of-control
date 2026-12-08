@@ -3,11 +3,9 @@ import { keccak_256 } from "@noble/hashes/sha3.js";
 import { HEX_PREFIX, HEX_RADIX, toHex, toPrefixedHex } from "./hex";
 import { fail, ok, type Result } from "./result";
 import type { Address } from "./types";
-import { ADDRESS_BYTES, SIGNATURE_BYTES } from "./wire";
+import { ADDRESS_BYTES, COMPACT_SIGNATURE_BYTES, SCALAR_BYTES, SIGNATURE_BYTES } from "./wire";
 
 const RECOVERY_BYTE_INDEX = SIGNATURE_BYTES - 1;
-const COMPACT_SIGNATURE_BYTES = RECOVERY_BYTE_INDEX;
-const SCALAR_BYTES = COMPACT_SIGNATURE_BYTES / 2;
 const LEGACY_V_OFFSET = 27;
 const MAX_RECOVERY_ID = 1;
 const UNCOMPRESSED_POINT_TAG_BYTES = 1;
@@ -47,13 +45,46 @@ export function personalSignDigest(text: string): Uint8Array {
 }
 
 /**
- * Recovers the signing address of a 65 byte `r || s || v` signature over `text`.
+ * Recovers the signing address of a 65 byte `r || s || v` personal_sign signature over `text`.
  * `v` may be 27, 28, 0 or 1. A high `s` is accepted because wallets in the wild produce it.
  */
 export function recoverAddress(
   text: string,
   signature: Uint8Array,
 ): Result<Address, SignatureProblem> {
+  return recoverAddressOfDigest(personalSignDigest(text), signature);
+}
+
+/** The 64 byte `r || s` part of a 65 byte `r || s || v` signature. */
+export function compactSignature(signature: Uint8Array): Uint8Array {
+  return signature.slice(0, COMPACT_SIGNATURE_BYTES);
+}
+
+/** Recovers the signing address of a 65 byte `r || s || v` signature over a 32 byte digest. */
+export function recoverAddressOfDigest(
+  digest: Uint8Array,
+  signature: Uint8Array,
+): Result<Address, SignatureProblem> {
+  const publicKey = recoverPublicKeyOfDigest(digest, signature);
+  if (!publicKey.ok) {
+    return publicKey;
+  }
+  const hash = keccak256(publicKey.value);
+  return ok(toChecksumAddress(hash.slice(hash.length - ADDRESS_BYTES)));
+}
+
+/** The signer's 64 byte `x || y` public key, recovered from a personal_sign signature over `text`. */
+export function publicKeyOfSignature(
+  text: string,
+  signature: Uint8Array,
+): Result<Uint8Array, SignatureProblem> {
+  return recoverPublicKeyOfDigest(personalSignDigest(text), signature);
+}
+
+function recoverPublicKeyOfDigest(
+  digest: Uint8Array,
+  signature: Uint8Array,
+): Result<Uint8Array, SignatureProblem> {
   if (signature.length !== SIGNATURE_BYTES) {
     return fail("bad-length");
   }
@@ -62,7 +93,7 @@ export function recoverAddress(
   if (recoveryId > MAX_RECOVERY_ID) {
     return fail("bad-v");
   }
-  const compact = signature.slice(0, COMPACT_SIGNATURE_BYTES);
+  const compact = compactSignature(signature);
   const r = BigInt(toPrefixedHex(compact.slice(0, SCALAR_BYTES)));
   const s = BigInt(toPrefixedHex(compact.slice(SCALAR_BYTES)));
   const order = secp256k1.Point.CURVE().n;
@@ -72,11 +103,8 @@ export function recoverAddress(
   try {
     const recovered = secp256k1.Signature.fromBytes(compact, "compact")
       .addRecoveryBit(recoveryId)
-      .recoverPublicKey(personalSignDigest(text));
-    const uncompressed = recovered.toBytes(false);
-    const publicKey = uncompressed.slice(UNCOMPRESSED_POINT_TAG_BYTES);
-    const hash = keccak256(publicKey);
-    return ok(toChecksumAddress(hash.slice(hash.length - ADDRESS_BYTES)));
+      .recoverPublicKey(digest);
+    return ok(recovered.toBytes(false).slice(UNCOMPRESSED_POINT_TAG_BYTES));
   } catch {
     return fail("no-recovery");
   }

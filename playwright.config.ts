@@ -27,13 +27,13 @@ export default defineConfig({
   reporter: "list",
   projects: [
     {
-      name: "answer-link",
-      testMatch: "answer-link.spec.ts",
+      name: "answer-file",
+      testMatch: "answer-file.spec.ts",
       use: { ...devices["Desktop Chrome"], baseURL: SITE.origin },
     },
     {
       name: "relay",
-      testMatch: "relay.spec.ts",
+      testMatch: ["relay.spec.ts", "signer-zk.spec.ts"],
       use: { ...devices["Desktop Chrome"], baseURL: RELAY_SITE.origin },
     },
     {

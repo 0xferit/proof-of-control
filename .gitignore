@@ -1,5 +1,7 @@
 node_modules/
 dist/
+!zk/dist/
 dist-local/
 test-results/
 playwright-report/
+.zk-build/

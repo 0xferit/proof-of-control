@@ -1,7 +1,7 @@
 import { BASE58_ALPHABET, decodeBase58, encodeBase58 } from "./base58";
 import { keccak256, toChecksumAddress } from "./evm";
 import { fromHex, toHex } from "./hex";
-import { ANSWER_MAX_BYTES, CODE_MAX_CHARS, LIFETIME_SECONDS } from "./policy";
+import { CODE_MAX_CHARS, LIFETIME_SECONDS } from "./policy";
 import { fail, ok, type Result } from "./result";
 import { publicKeyOf, requestIdOfSecret } from "./seal";
 import { cleanText, type TextField } from "./text";
@@ -155,17 +155,6 @@ const challengeCodec = tableCodec<Challenge>({
   reason: textField("reason"),
 });
 
-const envelopeField: FieldCodec<Uint8Array> = {
-  write: (value) => value,
-  read(reader) {
-    const envelope = reader.rest();
-    if (envelope.length === 0 || envelope.length > ANSWER_MAX_BYTES) {
-      throw new RangeError("answer size");
-    }
-    return envelope;
-  },
-};
-
 type LinkBody<Kind extends Link["type"]> = Omit<Extract<Link, { type: Kind }>, "type">;
 
 type LinkCodecs = {
@@ -181,14 +170,12 @@ const LINK_CODECS = {
       secret: fixedField(KEY_BYTES),
     }),
   },
-  answer: {
-    tag: 3,
-    body: tableCodec<LinkBody<"answer">>({
-      requestId: fixedField(REQUEST_ID_BYTES),
-      envelope: envelopeField,
-    }),
-  },
 } satisfies LinkCodecs;
+
+const RETIRED_LINK_TAGS: readonly number[] = [3];
+if (Object.values(LINK_CODECS).some(({ tag }) => RETIRED_LINK_TAGS.includes(tag))) {
+  throw new Error("a link type reuses a retired wire tag");
+}
 
 type LinkKind = keyof typeof LINK_CODECS;
 

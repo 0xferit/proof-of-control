@@ -6,6 +6,7 @@ import {
 } from "../../src/protocol/policy";
 import {
   isFromSameOrigin,
+  isStorageFull,
   rateKey,
   retentionCutoff,
   retentionDeadline,
@@ -67,5 +68,13 @@ describe("retention", () => {
   it("puts the deadline one retention period after arrival and the cutoff one before now", () => {
     expect(retentionDeadline(START)).toBe(START + RELAY_RETENTION_SECONDS);
     expect(retentionCutoff(retentionDeadline(START))).toBe(START);
+  });
+});
+
+describe("isStorageFull", () => {
+  it("recognises SQLite's full-database error and nothing else", () => {
+    expect(isStorageFull(new Error("database or disk is full: SQLITE_FULL"))).toBe(true);
+    expect(isStorageFull(new Error("UNIQUE constraint failed: SQLITE_CONSTRAINT"))).toBe(false);
+    expect(isStorageFull("SQLITE_FULL")).toBe(false);
   });
 });

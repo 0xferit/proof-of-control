@@ -28,15 +28,21 @@ export type Plaintext =
       namespace: typeof PROOF_NAMESPACE;
       chainId: number;
       address: Address;
-      signature: Uint8Array;
+      proof: Uint8Array;
     }
   | { kind: "notice"; reason: NoticeReason };
+
+/** Checks that `proof` shows the key behind `address` signed `digest`. */
+export type ProofVerifier = (input: {
+  digest: Uint8Array;
+  address: Uint8Array;
+  proof: Uint8Array;
+}) => boolean;
 
 /** Decoded content of a link code. */
 export type Link =
   | { type: "challenge"; challenge: Challenge }
-  | { type: "private"; challenge: Challenge; secret: Uint8Array }
-  | { type: "answer"; requestId: Challenge["requestId"]; envelope: Uint8Array };
+  | { type: "private"; challenge: Challenge; secret: Uint8Array };
 
 /** What the requester's page concludes about one answer. */
 export type Verdict =

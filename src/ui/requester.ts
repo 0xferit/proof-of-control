@@ -1,11 +1,14 @@
 import {
   ADDRESS_HEX_CHARS,
   type Address,
+  ANSWER_FILE_MAX_BYTES,
+  type AnswerFileProblem,
   type Challenge,
   type ChallengeInput,
   cleanText,
   compareAddresses,
   createChallenge,
+  decodeAnswerFile,
   decodeLink,
   encodeLink,
   extractCode,
@@ -21,6 +24,7 @@ import {
   NAME_MAX_CHARS,
   nowSeconds,
   openAnswer,
+  type ProofVerifier,
   parseAddress,
   REASON_MAX_CHARS,
   REQUEST_ID_BYTES,
@@ -31,11 +35,11 @@ import {
   type Verdict,
   verifyAnswer,
 } from "../protocol";
+import { fetchZk, type Zk } from "../zk";
 import { copy } from "./copy";
 import { addressBlock, button, checkIcon, copyButton, el, field, showPage } from "./dom";
 import { fetchLocalAbout } from "./local-app";
 import { watchMailbox } from "./mailbox-watch";
-import { encodeQr, qrSvg } from "./qr";
 import { fragmentOf, ROUTES, withFragment } from "./routes";
 import {
   loadPrivateCode,
@@ -299,41 +303,64 @@ export async function showRequestPage(root: HTMLElement): Promise<void> {
   );
 }
 
-/** Opens a sealed answer for this request and judges it; a message says why a link cannot be used. */
-export async function judgeAnswerLink(
-  pasted: string,
+/** Opens an answer file for this request and judges it; a message says why a file cannot be used. */
+export async function judgeAnswerFile(
+  file: File,
   challenge: Challenge,
   secret: Uint8Array,
 ): Promise<{ verdict: Verdict } | { message: string }> {
-  const code = extractCode(pasted);
-  const link = code === null ? null : decodeLink(code);
-  if (link === null || !link.ok) {
-    return {
-      message: link?.problem === "newer-version" ? copy.link.newerVersion : copy.link.damaged,
-    };
+  const observedAt = nowSeconds();
+  if (file.size > ANSWER_FILE_MAX_BYTES) {
+    return { message: copy.answerFile.damaged };
   }
-  if (link.value.type !== "answer") {
-    return { message: copy.link.notAnAnswer };
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return { message: copy.answerFile.damaged };
   }
-  if (toHex(link.value.requestId) !== toHex(challenge.requestId)) {
-    return { message: copy.link.otherRequest };
+  const decoded = decodeAnswerFile(bytes, challenge.requestId);
+  if (!decoded.ok) {
+    return { message: ANSWER_FILE_MESSAGES[decoded.problem] };
   }
-  return {
-    verdict: await judgeEnvelope(link.value.envelope, challenge, secret, nowSeconds()),
-  };
+  const verdict = await judgeEnvelope(decoded.value, challenge, secret, observedAt);
+  return verdict === null ? { message: copy.waiting.cannotVerify } : { verdict };
 }
+
+const ANSWER_FILE_INPUT_ID = "answer-file";
+
+const ANSWER_FILE_MESSAGES: Record<AnswerFileProblem, string> = {
+  damaged: copy.answerFile.damaged,
+  "newer-version": copy.answerFile.newerVersion,
+  "other-request": copy.answerFile.otherRequest,
+};
+
+let zkLoading: Promise<Zk | null> | undefined;
+const NOTICES_CARRY_NO_PROOF: ProofVerifier = () => false;
 
 async function judgeEnvelope(
   envelope: Uint8Array,
   challenge: Challenge,
   secret: Uint8Array,
   observedAt: number,
-): Promise<Verdict> {
+): Promise<Verdict | null> {
   const opened = await openAnswer(envelope, challenge, secret);
   if (!opened.ok) {
     return { kind: opened.problem === "newer-version" ? "newer-version" : "unreadable" };
   }
-  return verifyAnswer(challenge, opened.value, siteOfPage(), observedAt);
+  const site = siteOfPage();
+  if (opened.value.kind === "notice") {
+    return verifyAnswer(challenge, opened.value, site, observedAt, NOTICES_CARRY_NO_PROOF);
+  }
+  zkLoading ??= fetchZk();
+  const zk = await zkLoading;
+  if (zk !== null) {
+    try {
+      return verifyAnswer(challenge, opened.value, site, observedAt, zk.verify);
+    } catch {}
+  }
+  zkLoading = undefined;
+  return null;
 }
 
 function compareBox(shown: Address): HTMLElement {
@@ -469,6 +496,29 @@ function renderWaitingPage(
   const result = el("div", { "aria-live": "polite", "data-testid": "result" });
   let uncheckedCount = 0;
   const uncheckedNote = el("p", { class: "hint", "data-testid": "unchecked-count" });
+  const checkerProblem = el("p", {
+    class: "warning",
+    role: "alert",
+    "data-testid": "checker-problem",
+  });
+  const verifyingNote = el("p", {
+    class: "hint",
+    "aria-live": "polite",
+    "data-testid": "verifying",
+  });
+  let checksPending = 0;
+  const whileChecking = async <T>(judging: Promise<T>): Promise<T> => {
+    checksPending += 1;
+    verifyingNote.textContent = copy.waiting.verifying;
+    try {
+      return await judging;
+    } finally {
+      checksPending -= 1;
+      if (checksPending === 0) {
+        verifyingNote.textContent = "";
+      }
+    }
+  };
   const showVerdict = (verdict: Verdict): void => {
     if (verdict.kind === "unchecked" || verdict.kind === "unreadable") {
       uncheckedCount += 1;
@@ -484,31 +534,52 @@ function renderWaitingPage(
     result.append(renderVerdict(stored, challenge));
   }
 
-  const paste = field(copy.waiting.pasteLabel, "answer", "", {
-    placeholder: copy.waiting.pastePlaceholder,
+  const fileProblem = el("p", {
+    class: "problem",
+    role: "alert",
+    "data-testid": "answer-file-problem",
   });
-  const checkAnswer = async (): Promise<void> => {
-    paste.problem.textContent = "";
-    const judged = await judgeAnswerLink(paste.input.value, challenge, secret);
-    if ("message" in judged) {
-      paste.problem.textContent = judged.message;
+  const fileInput = el("input", {
+    id: ANSWER_FILE_INPUT_ID,
+    type: "file",
+    "data-testid": "answer-file-input",
+  });
+  const checkFile = async (file: File | undefined): Promise<void> => {
+    fileProblem.textContent = "";
+    if (file === undefined) {
       return;
     }
-    paste.input.value = "";
+    const judged = await whileChecking(judgeAnswerFile(file, challenge, secret));
+    if ("message" in judged) {
+      fileProblem.textContent = judged.message;
+      return;
+    }
     showVerdict(judged.verdict);
   };
+  fileInput.addEventListener("change", () => {
+    void checkFile(fileInput.files?.[0]).finally(() => {
+      fileInput.value = "";
+    });
+  });
+  const dropZone = el(
+    "div",
+    { class: "field drop-zone", "data-testid": "drop-zone" },
+    el("label", { for: ANSWER_FILE_INPUT_ID }, copy.waiting.fileLabel),
+    fileInput,
+    fileProblem,
+  );
+  dropZone.addEventListener("dragover", (event) => event.preventDefault());
+  dropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    void checkFile(event.dataTransfer?.files[0]);
+  });
 
   const shareText =
     mode.kind === "hosted"
       ? copy.waiting.shareText(challenge.name, signerLink)
       : copy.waiting.shareTextLocal(challenge.name, signerLink, LOCAL_APP_RELEASES, mode.sha256);
-  const pasteBlock = [
-    uncheckedNote,
-    paste.wrapper,
-    button(copy.waiting.check, () => void checkAnswer(), { "data-testid": "check-answer" }),
-  ];
-  const [pasteFirst, pasteLast] = mode.kind === "local" ? [pasteBlock, []] : [[], pasteBlock];
-  const qr = encodeQr(signerLink);
+  const fileBlock = [verifyingNote, checkerProblem, uncheckedNote, dropZone];
+  const [fileFirst, fileLast] = mode.kind === "local" ? [fileBlock, []] : [[], fileBlock];
   const sharePart =
     typeof navigator.share === "function"
       ? button(copy.waiting.share, () => {
@@ -521,7 +592,7 @@ function renderWaitingPage(
   showPage(
     root,
     result,
-    ...pasteFirst,
+    ...fileFirst,
     el("h1", {}, copy.waiting.title),
     el("p", { class: "message", "data-testid": "share-text" }, shareText),
     el(
@@ -531,13 +602,6 @@ function renderWaitingPage(
       copyButton(copy.waiting.copyLink, signerLink),
       copyButton(copy.waiting.copyMessage, shareText),
     ),
-    qr.ok &&
-      el(
-        "div",
-        { class: "qr", "data-testid": "qr" },
-        qrSvg(qr.value),
-        el("p", { class: "hint" }, copy.waiting.qrCaption),
-      ),
     el(
       "div",
       { class: "save" },
@@ -545,7 +609,7 @@ function renderWaitingPage(
       copyButton(copy.waiting.savePrivate, privateLink),
       el("p", { class: "hint" }, copy.waiting.saveWarning),
     ),
-    ...pasteLast,
+    ...fileLast,
   );
 
   if (mode.kind === "local") {
@@ -557,7 +621,14 @@ function renderWaitingPage(
     isShown: () => result.isConnected,
     onAnswers: async (fresh) => {
       for (const answer of fresh) {
-        showVerdict(await judgeEnvelope(answer.sealed, challenge, secret, answer.receivedAt));
+        const verdict = await whileChecking(
+          judgeEnvelope(answer.sealed, challenge, secret, answer.receivedAt),
+        );
+        if (verdict === null) {
+          checkerProblem.textContent = copy.waiting.cannotVerify;
+        } else {
+          showVerdict(verdict);
+        }
       }
     },
   });

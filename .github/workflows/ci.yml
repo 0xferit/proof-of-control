@@ -20,3 +20,26 @@ jobs:
       - uses: ./.github/actions/install
       - run: npx playwright install --with-deps chromium
       - run: npm run verify
+
+  zk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EMSDK_COMMIT: a7c808831a666cc903fedb906c171a718cd97341 # the tag named by zk/build.sh emscripten-version
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install
+      - name: Install Emscripten
+        run: |
+          version=$(zk/build.sh emscripten-version)
+          git init --quiet "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK_COMMIT"
+          git -C "$RUNNER_TEMP/emsdk" checkout --quiet FETCH_HEAD
+          "$RUNNER_TEMP/emsdk/emsdk" install "$version"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$version"
+      - name: Check the vendored library, the native tests and the committed module
+        run: |
+          . "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          npm run zk:check

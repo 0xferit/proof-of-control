@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  detectInAppBrowser,
   discoverWallets,
   type Eip1193Provider,
+  isPhoneOrTablet,
   walletRequest,
 } from "../../src/wallet";
 
@@ -96,14 +96,53 @@ describe("discoverWallets", () => {
   });
 });
 
-describe("detectInAppBrowser", () => {
+describe("isPhoneOrTablet", () => {
+  const DESKTOP_TOUCH_POINTS = 0;
+  const TOUCH_SCREEN_POINTS = 5;
   it.each([
-    ["Mozilla/5.0 (iPhone) AppleWebKit Mobile MetaMaskMobile/7.1", "metamask"],
-    ["Mozilla/5.0 (Linux; Android 14) CoinbaseWallet/30.0", "coinbase"],
-    ["Mozilla/5.0 (iPhone) Trust/9.1", "trust"],
-    ["Mozilla/5.0 (iPhone) Mobile/15E148 Instagram 300.0", "other-app"],
-    ["Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/130.0 Safari/537.36", null],
-  ])("reads %s as %s", (userAgent, expected) => {
-    expect(detectInAppBrowser(userAgent)).toBe(expected);
+    [
+      "an iPhone",
+      {
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148",
+        maxTouchPoints: TOUCH_SCREEN_POINTS,
+      },
+      true,
+    ],
+    [
+      "Android Chrome reporting mobile",
+      {
+        userAgentData: { mobile: true },
+        userAgent: "Mozilla/5.0 (Linux; Android 10; K) Chrome/130.0 Mobile Safari/537.36",
+        maxTouchPoints: TOUCH_SCREEN_POINTS,
+      },
+      true,
+    ],
+    [
+      "an iPad that reports itself as a Mac",
+      {
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.0 Safari/605.1.15",
+        maxTouchPoints: TOUCH_SCREEN_POINTS,
+      },
+      true,
+    ],
+    [
+      "desktop Chrome",
+      {
+        userAgentData: { mobile: false },
+        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36",
+        maxTouchPoints: DESKTOP_TOUCH_POINTS,
+      },
+      false,
+    ],
+    [
+      "desktop Safari",
+      {
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.0 Safari/605.1.15",
+        maxTouchPoints: DESKTOP_TOUCH_POINTS,
+      },
+      false,
+    ],
+  ])("reads %s correctly", (_, navigatorLike, expected) => {
+    expect(isPhoneOrTablet(navigatorLike)).toBe(expected);
   });
 });

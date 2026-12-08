@@ -1,10 +1,13 @@
+import { OCTET_STREAM_MEDIA_TYPE } from "../media-types";
 import {
   type Address,
+  answerFileName,
   type Challenge,
   checkFreshness,
+  compactSignature,
   compareAddresses,
   decodeLink,
-  encodeLink,
+  encodeAnswerFile,
   expiresAt,
   extractCode,
   fromHex,
@@ -17,7 +20,11 @@ import {
   nowSeconds,
   type Plaintext,
   PROOF_NAMESPACE,
+  type ProofVerifier,
   parseAddress,
+  personalSignDigest,
+  publicKeyOfSignature,
+  recoverAddress,
   SIGNATURE_BYTES,
   sealAnswer,
   toHex,
@@ -26,17 +33,16 @@ import {
 } from "../protocol";
 import { postAnswer } from "../relay/client";
 import {
-  detectInAppBrowser,
   discoverWallets,
+  isPhoneOrTablet,
   type WalletInfo,
   type WalletProblem,
   walletRequest,
 } from "../wallet";
+import { fetchZk, type Zk } from "../zk";
 import { copy } from "./copy";
 import { addressBlock, button, copyButton, el, showPage } from "./dom";
-import { encodeQr, qrSvg } from "./qr";
 import { formatWhen, siteOfPage } from "./requester";
-import { ROUTES, withFragment } from "./routes";
 
 const COINBASE_RDNS = "com.coinbase.wallet";
 const SHORT_ADDRESS_EDGE = 4;
@@ -54,6 +60,7 @@ type Session = {
   wallet: WalletInfo | null;
   mismatches: number;
   busy: boolean;
+  zk: Promise<Zk | null>;
 };
 
 function shortAddress(address: string): string {
@@ -95,6 +102,10 @@ export function showSignerPage(root: HTMLElement): void {
     );
     return;
   }
+  if (isPhoneOrTablet(navigator)) {
+    showComputerPage(root);
+    return;
+  }
   const session: Session = {
     root,
     challenge,
@@ -102,8 +113,18 @@ export function showSignerPage(root: HTMLElement): void {
     wallet: null,
     mismatches: 0,
     busy: false,
+    zk: fetchZk(),
   };
   showIntro(session);
+}
+
+function showComputerPage(root: HTMLElement): void {
+  showPage(
+    root,
+    el("h1", {}, copy.sign.computerTitle),
+    el("p", { "data-testid": "use-computer" }, copy.sign.useComputer),
+    copyButton(copy.waiting.copyLink, location.href),
+  );
 }
 
 function showIntro(session: Session): void {
@@ -135,6 +156,7 @@ function showIntro(session: Session): void {
     el("p", {}, copy.sign.step1),
     el("p", {}, copy.sign.step2),
     el("p", { class: "hint" }, copy.sign.theyLearn),
+    el("p", { class: "hint", "data-testid": "key-privacy" }, copy.sign.keyPrivacy),
     el("div", { class: "actions" }, continueButton),
     button(copy.sign.noWallet, () => showReachingWallet(session), { class: "link" }),
   );
@@ -143,25 +165,11 @@ function showIntro(session: Session): void {
 function showReachingWallet(session: Session): void {
   const { root, challenge } = session;
   const here = location.href;
-  const inApp = detectInAppBrowser(navigator.userAgent);
-  const onPhone = matchMedia("(pointer: coarse)").matches;
-  const qr = encodeQr(here);
   showPage(
     root,
     el("h1", {}, copy.sign.reachTitle),
-    el(
-      "div",
-      { "data-testid": "reach" },
-      el(
-        "p",
-        {},
-        inApp ? copy.sign.reachInApp : onPhone ? copy.sign.reachPhone : copy.sign.reachComputer,
-      ),
-    ),
+    el("div", { "data-testid": "reach" }, el("p", {}, copy.sign.reachComputer)),
     copyButton(copy.waiting.copyLink, here),
-    !onPhone &&
-      qr.ok &&
-      el("div", { class: "qr" }, qrSvg(qr.value), el("p", { class: "hint" }, copy.sign.reachScan)),
     button(copy.sign.tryAgain, () => showIntro(session), { class: "secondary" }),
     el("p", { class: "hint" }, `${challenge.name}`),
   );
@@ -281,19 +289,8 @@ async function continueWithAccount(
     showProblem(session, copy.sign.smartWallet, "smart-wallet");
     return;
   }
-  const plaintext: Plaintext = {
-    kind: "proof",
-    namespace: PROOF_NAMESPACE,
-    chainId,
-    address,
-    signature,
-  };
-  const verdict = verifyAnswer(challenge, plaintext, session.site, nowSeconds());
-  if (verdict.kind === "late") {
-    showProblem(session, copy.sign.lateAnswer, "other");
-    return;
-  }
-  if (verdict.kind !== "signed" && verdict.kind !== "answered") {
+  const signer = recoverAddress(text, signature);
+  if (!signer.ok || signer.value !== address) {
     session.mismatches += 1;
     showProblem(
       session,
@@ -303,7 +300,70 @@ async function continueWithAccount(
     );
     return;
   }
+  if (isExpired(challenge, nowSeconds())) {
+    showProblem(session, copy.sign.lateAnswer, "other");
+    return;
+  }
+  const proved = await proveSignature(session, text, signature, address);
+  if (proved === null) {
+    showProblem(session, copy.sign.proofFailed, "other", false);
+    return;
+  }
+  const plaintext: Plaintext = {
+    kind: "proof",
+    namespace: PROOF_NAMESPACE,
+    chainId,
+    address,
+    proof: proved.proof,
+  };
+  const verifyOrRefuse: ProofVerifier = (input) => {
+    try {
+      return proved.zk.verify(input);
+    } catch {
+      return false;
+    }
+  };
+  const verdict = verifyAnswer(challenge, plaintext, session.site, nowSeconds(), verifyOrRefuse);
+  if (verdict.kind === "late") {
+    showProblem(session, copy.sign.lateAnswer, "other");
+    return;
+  }
+  if (verdict.kind !== "signed" && verdict.kind !== "answered") {
+    showProblem(session, copy.sign.proofFailed, "other", false);
+    return;
+  }
   await deliver(session, plaintext);
+}
+
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+}
+
+async function proveSignature(
+  session: Session,
+  text: string,
+  signature: Uint8Array,
+  address: Address,
+): Promise<{ zk: Zk; proof: Uint8Array } | null> {
+  showPage(session.root, el("h1", { "data-testid": "preparing-proof" }, copy.sign.preparingProof));
+  await nextPaint();
+  const zk = await session.zk;
+  const publicKey = publicKeyOfSignature(text, signature);
+  const addressBytes = fromHex(address);
+  if (zk === null || !publicKey.ok || addressBytes === null) {
+    return null;
+  }
+  try {
+    const proof = zk.prove({
+      digest: personalSignDigest(text),
+      address: addressBytes,
+      publicKey: publicKey.value,
+      signature: compactSignature(signature),
+    });
+    return proof === null ? null : { zk, proof };
+  } catch {
+    return null;
+  }
 }
 
 function showWrongAccount(
@@ -369,9 +429,12 @@ async function deliver(session: Session, plaintext: Plaintext): Promise<void> {
     : await postAnswer(toHex(challenge.requestId), sealed);
   const disconnected = await revokeBestEffort(session);
   if (sent === undefined || !sent.ok) {
-    const code = encodeLink({ type: "answer", requestId: challenge.requestId, envelope: sealed });
-    const answerLink = `${session.site.origin}${withFragment(ROUTES.answer, code)}`;
-    showHandoff(session, answerLink, plaintext.kind === "notice", disconnected);
+    const file = new File(
+      [encodeAnswerFile(challenge.requestId, sealed)],
+      answerFileName(challenge.requestId),
+      { type: OCTET_STREAM_MEDIA_TYPE },
+    );
+    showHandoff(session, file, plaintext.kind === "notice", disconnected);
   } else if (plaintext.kind === "proof" && isExpired(challenge, sent.value.receivedAt)) {
     showProblem(session, copy.sign.lateDelivery, "other");
   } else {
@@ -419,13 +482,10 @@ async function revokeBestEffort(session: Session): Promise<boolean> {
   return revoked.ok;
 }
 
-function showHandoff(
-  session: Session,
-  answerLink: string,
-  isNote: boolean,
-  disconnected: boolean,
-): void {
+function showHandoff(session: Session, file: File, isNote: boolean, disconnected: boolean): void {
   const { challenge } = session;
+  const shared: ShareData = { files: [file] };
+  const canShareFile = navigator.canShare?.(shared) === true;
   showPage(
     session.root,
     el("h1", { "data-testid": "handoff" }, copy.sign.handoffTitle(challenge.name)),
@@ -434,13 +494,21 @@ function showHandoff(
     el(
       "div",
       { class: "actions" },
-      typeof navigator.share === "function" &&
+      canShareFile &&
         button(copy.sign.sendAnswer, () => {
-          void navigator.share({ text: answerLink });
+          void navigator.share(shared);
         }),
-      copyButton(copy.sign.copyAnswer, answerLink),
+      el(
+        "a",
+        {
+          class: "button",
+          href: URL.createObjectURL(file),
+          download: file.name,
+          "data-testid": "answer-file",
+        },
+        copy.sign.downloadAnswer,
+      ),
     ),
-    el("p", { class: "answer-link", "data-testid": "answer-link" }, answerLink),
     ...closingNotes(disconnected),
   );
 }

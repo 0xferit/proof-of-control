@@ -1,7 +1,6 @@
 import { LOCAL_ABOUT_FIELDS, LOCAL_ABOUT_PATH, type LocalAbout } from "../local/about";
-import { BYTE_HEX_DIGITS, HEX_DIGIT_CLASS } from "../protocol";
+import { BYTE_HEX_DIGITS, HEX_DIGIT_CLASS, SHA256_BYTES } from "../protocol";
 
-const SHA256_BYTES = 32;
 const SHA256_HEX = new RegExp(`^[${HEX_DIGIT_CLASS}]{${SHA256_BYTES * BYTE_HEX_DIGITS}}$`);
 
 function isLocalAbout(value: unknown): value is LocalAbout {

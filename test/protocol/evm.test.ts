@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   fromHex,
   personalSignDigest,
+  publicKeyOfSignature,
   recoverAddress,
   toChecksumAddress,
   toHex,
 } from "../../src/protocol";
 import { KEY_A } from "../support/fixtures";
-import { addressOfKey, signPersonalMessage } from "../support/sign";
+import { addressOfKey, signPersonalMessage, uncompressedPublicKey } from "../support/sign";
 import { EVM_VECTORS } from "./vectors";
 
 const SECP256K1_ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
@@ -99,5 +100,20 @@ describe("toChecksumAddress and personalSignDigest", () => {
     ["héllo wörld ♥ 🌍", "2b3129c53f484182e0cdab55aab8b5c57f791b31b0d02c055d0fdbfeccfd8f53"],
   ])("prefixes the byte length of %j, matching ethers hashMessage", (message, digest) => {
     expect(toHex(personalSignDigest(message))).toBe(digest);
+  });
+});
+
+describe("publicKeyOfSignature", () => {
+  it("recovers the signer's 64-byte x || y public key from a personal_sign signature", () => {
+    const signature = signPersonalMessage(KEY_A, "anything");
+    const key = fromHex(KEY_A) ?? new Uint8Array();
+    expect(publicKeyOfSignature("anything", signature)).toEqual({
+      ok: true,
+      value: uncompressedPublicKey(key),
+    });
+    expect(publicKeyOfSignature("anything", signature.slice(1))).toEqual({
+      ok: false,
+      problem: "bad-length",
+    });
   });
 });

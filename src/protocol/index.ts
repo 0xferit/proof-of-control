@@ -4,6 +4,14 @@ export {
   compareAddresses,
   parseAddress,
 } from "./address";
+export {
+  ANSWER_FILE_EXTENSION,
+  ANSWER_FILE_MAX_BYTES,
+  type AnswerFileProblem,
+  answerFileName,
+  decodeAnswerFile,
+  encodeAnswerFile,
+} from "./answer-file";
 export { decodeBase58, encodeBase58 } from "./base58";
 export {
   type ChallengeInput,
@@ -14,8 +22,11 @@ export {
 } from "./challenge";
 export { nowSeconds } from "./clock";
 export {
+  compactSignature,
   personalSignDigest,
+  publicKeyOfSignature,
   recoverAddress,
+  recoverAddressOfDigest,
   type SignatureProblem,
   toChecksumAddress,
 } from "./evm";

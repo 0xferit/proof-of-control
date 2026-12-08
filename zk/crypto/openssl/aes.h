@@ -1,0 +1,3 @@
+#ifndef WALLET_PROOF_ZK_CRYPTO_AES_H_
+#define WALLET_PROOF_ZK_CRYPTO_AES_H_
+#endif

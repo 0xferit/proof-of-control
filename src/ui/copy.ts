@@ -100,20 +100,20 @@ export const copy = {
 
   waiting: {
     title: "Send them this link",
+    verifying: "Checking their answer.",
+    cannotVerify:
+      "This browser could not load or run the checker for their answer. Open this page in an up-to-date desktop browser.",
     shareText: (name: string, link: string) => `${askLine(name)} ${openLine(link)}`,
     shareTextLocal: (name: string, link: string, releases: string, sha256: string | null) =>
-      `${askLine(name)} First start the ${APP_NAME} local app (get it at ${releases}${sha256 === null ? "" : `; its SHA-256 should be ${sha256}`}). ${openLine(link)} Then send back the answer link it gives you.`,
+      `${askLine(name)} First start the ${APP_NAME} local app (get it at ${releases}${sha256 === null ? "" : `; its SHA-256 should be ${sha256}`}). ${openLine(link)} Then send back the answer file it gives you.`,
     share: "Share",
     copyLink: "Copy link",
     copyMessage: "Copy message",
-    qrCaption: "Or let them scan this with a phone camera.",
     savePrivate: "Save my private link",
     saveWarning: "Anyone with this link can see the answer. Do not send it to the wallet owner.",
     notSaved:
       "This browser cannot keep your request. Save your private link now, or you will lose this page.",
-    pasteLabel: "If they send you an answer link, paste it here.",
-    pastePlaceholder: "https://...",
-    check: "Check answer",
+    fileLabel: "If they send you an answer file, choose it or drop it here.",
     notFound: "We cannot find this request on this device. Open your private link.",
     unchecked: (count: number) =>
       count === 1 ? "1 answer could not be checked." : `${count} answers could not be checked.`,
@@ -129,12 +129,16 @@ export const copy = {
   },
 
   link: {
-    damaged: "This link is damaged. Ask them to use the Share button or show you the QR code.",
-    notAnAnswer: "That is not an answer link.",
-    otherRequest: "This answer belongs to a different request.",
+    damaged: "This link is damaged. Ask them to send it again with the Share or Copy link button.",
     openElsewhere: "Open this where you made the request, or open your private link first.",
     newerVersion: "This link was made with a newer version of this tool. Reload the page.",
     tooLong: "This link is too long to be one of ours.",
+  },
+
+  answerFile: {
+    damaged: `This is not a ${APP_NAME} answer file, or it is damaged. Ask them to send it again.`,
+    otherRequest: "This answer belongs to a different request.",
+    newerVersion: "This answer file was made with a newer version of this tool. Reload the page.",
   },
 
   verdict: {
@@ -187,18 +191,20 @@ export const copy = {
     step2: "2. Your wallet asks you to sign a short text. That is free and cannot move money.",
     theyLearn:
       "They learn this wallet's address, so they can see its balance and history, and get a signed note they can show to others.",
+    keyPrivacy:
+      "Nobody, them included, learns your wallet's public key from this answer. It stays private only until this wallet sends a transaction or gives a signature to another site or app.",
     continue: "Continue with my wallet",
     noWallet: "I don't have my wallet on this device",
     expired:
       "This request has run out. If that seems wrong, the date on this device or theirs may be off. Ask for a new link.",
     future:
       "This request is dated in the future. The date on this device or theirs may be off. Ask for a new link.",
+    computerTitle: "Open this link on a computer",
+    useComputer:
+      "Answering needs a computer: preparing the proof takes more than a phone or tablet can do. Copy this link and open it in a browser on a computer that has your wallet.",
     reachTitle: "Open this link where your wallet is",
-    reachComputer: "Is your wallet in another browser? Copy this link and open it there.",
-    reachPhone:
-      "Use the app that already holds this wallet. A new wallet will not work. Open the app, find its Browser, and paste this link.",
-    reachInApp: "Tap the menu, then Open in browser.",
-    reachScan: "Or scan this code with your phone.",
+    reachComputer:
+      "Is your wallet in another browser or on another computer? Copy this link and open it in a browser on a computer that has your wallet.",
     passkey: "Wallets made with a passkey cannot be checked here yet.",
     chooseWallet: "Which wallet do you want to use?",
     wrongAccountTitle: "Your wallet is using a different account",
@@ -226,14 +232,17 @@ export const copy = {
     handoffTitle: (name: string) =>
       `Almost done: send your answer to ${name} the way you got the request.`,
     handoffHint:
-      "Paste it into the chat or email where you got their request. Nothing else is needed, and you can close this page afterwards.",
+      "Send the answer file in the chat or email where you got their request. Nothing else is needed, and you can close this page afterwards.",
     disconnected: "We disconnected this page from your wallet.",
     scamWarning:
       "Anyone who now asks you to sign something else or type your recovery phrase is a scammer.",
-    sendAnswer: "Send answer",
-    copyAnswer: "Copy answer link",
+    sendAnswer: "Send answer file",
+    downloadAnswer: "Download answer file",
     disconnectManually: "You can disconnect this site in your wallet's settings.",
     lateAnswer: "The request ran out while you were signing. Ask for a new link.",
+    preparingProof: "Preparing your answer. This takes a few seconds.",
+    proofFailed:
+      "This browser could not prepare your answer. Try again in an up-to-date desktop browser, or let them know.",
     lateDelivery: "The request ran out before your answer arrived. Ask for a new link.",
     doneTitle: (name: string) => `Done. Your answer is on its way to ${name}.`,
     doneProof: (name: string) => `${name} will be able to see that you control this wallet:`,
