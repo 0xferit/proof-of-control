@@ -3,11 +3,9 @@ import { keccak_256 } from "@noble/hashes/sha3.js";
 import { HEX_PREFIX, HEX_RADIX, toHex, toPrefixedHex } from "./hex";
 import { fail, ok, type Result } from "./result";
 import type { Address } from "./types";
-import { ADDRESS_BYTES, SIGNATURE_BYTES } from "./wire";
+import { ADDRESS_BYTES, COMPACT_SIGNATURE_BYTES, SCALAR_BYTES, SIGNATURE_BYTES } from "./wire";
 
 const RECOVERY_BYTE_INDEX = SIGNATURE_BYTES - 1;
-const COMPACT_SIGNATURE_BYTES = RECOVERY_BYTE_INDEX;
-const SCALAR_BYTES = COMPACT_SIGNATURE_BYTES / 2;
 const LEGACY_V_OFFSET = 27;
 const MAX_RECOVERY_ID = 1;
 const UNCOMPRESSED_POINT_TAG_BYTES = 1;

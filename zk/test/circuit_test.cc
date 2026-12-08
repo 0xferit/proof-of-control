@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -102,9 +103,10 @@ bool decomposition_fails(const proofs::Fp256k1Nat& value, const proofs::Fp256k1N
 
 int main(int argc, char** argv) {
   constexpr int kVectorsArgument = 1;
+  constexpr int kForeignProofArgument = 2;
   constexpr int kUsageExit = 2;
   if (argc <= kVectorsArgument) {
-    std::printf("usage: circuit_test <vectors.txt>\n");
+    std::printf("usage: circuit_test <vectors.txt> [proof made elsewhere for the same vectors]\n");
     return kUsageExit;
   }
   const std::optional<Vector> vector = read_vector(argv[kVectorsArgument]);
@@ -152,6 +154,12 @@ int main(int argc, char** argv) {
   one_plus_p.add(one);
   expect("canonical_key_bits_pass", !decomposition_fails(one, one));
   expect("noncanonical_key_bits_fail", decomposition_fails(one, one_plus_p));
+
+  if (argc > kForeignProofArgument) {
+    std::ifstream file(argv[kForeignProofArgument], std::ios::binary);
+    const Bytes foreign((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    expect("proof_made_elsewhere_verifies", !foreign.empty() && verify(v.digest, v.address, foreign));
+  }
 
   const Proved second = prove(v);
   expect("second_proof_in_same_process_verifies",
