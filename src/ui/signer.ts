@@ -15,6 +15,7 @@ import {
   HEX_RADIX,
   isExpired,
   isLocalSite,
+  LOCAL_APP_RELEASES,
   messageToSign,
   type NoticeReason,
   nowSeconds,
@@ -23,6 +24,7 @@ import {
   type ProofVerifier,
   parseAddress,
   personalSignDigest,
+  proofFreeOf,
   publicKeyOfSignature,
   recoverAddress,
   SIGNATURE_BYTES,
@@ -41,7 +43,18 @@ import {
 } from "../wallet";
 import { fetchZk, type Zk } from "../zk";
 import { copy } from "./copy";
-import { addressBlock, button, copyButton, el, showPage } from "./dom";
+import {
+  addressBlock,
+  button,
+  checkIcon,
+  copyButton,
+  disclosure,
+  el,
+  showPage,
+  split,
+  stageNames,
+  stages,
+} from "./dom";
 import { formatWhen, siteOfPage } from "./requester";
 
 const COINBASE_RDNS = "com.coinbase.wallet";
@@ -129,9 +142,10 @@ function showComputerPage(root: HTMLElement): void {
 
 function showIntro(session: Session): void {
   const { challenge, root, site } = session;
-  const walletLine = challenge.expected
-    ? el("div", {}, el("p", {}, `${copy.sign.wallet}:`), addressBlock(challenge.expected))
-    : el("p", {}, `${copy.sign.wallet}: ${copy.sign.anyWallet}`);
+  const row = (term: string, ...value: (Node | string)[]): HTMLElement[] => [
+    el("dt", {}, term),
+    el("dd", {}, ...value),
+  ];
   const continueButton = button(
     copy.sign.continue,
     () => void onContinue(session, continueButton),
@@ -145,20 +159,40 @@ function showIntro(session: Session): void {
     isLocalSite(site) &&
       el("p", { class: "hint", "data-testid": "local-mode" }, copy.sign.localMode),
     el("h1", {}, copy.sign.title),
-    el(
-      "p",
-      { "data-testid": "their-message" },
-      copy.sign.theirMessage(challenge.name, challenge.reason),
+    split(
+      [
+        el(
+          "dl",
+          { class: "request", "data-testid": "their-message" },
+          ...row(
+            copy.sign.from,
+            challenge.name,
+            " ",
+            el("span", { class: "tag" }, copy.sign.notChecked),
+          ),
+          ...row(copy.sign.why, challenge.reason),
+          ...row(
+            copy.sign.wallet,
+            challenge.expected ? addressBlock(challenge.expected) : copy.sign.anyWallet,
+          ),
+          ...row(copy.sign.until, formatWhen(expiresAt(challenge))),
+        ),
+        el("p", { class: "warning" }, copy.sign.onlyIf(challenge.name)),
+        el("div", { class: "actions" }, continueButton),
+        button(copy.sign.noWallet, () => showReachingWallet(session), { class: "link" }),
+      ],
+      [
+        el("h2", {}, copy.sign.nextHeading),
+        el(
+          "ol",
+          { class: "explain" },
+          ...stageNames(copy.stages.signer).map((stage) => el("li", {}, copy.sign.steps[stage])),
+        ),
+        disclosure(challenge.name, false),
+        el("p", { class: "hint" }, copy.sign.theyLearn),
+        el("p", { class: "hint", "data-testid": "key-privacy" }, copy.sign.keyPrivacy),
+      ],
     ),
-    walletLine,
-    el("p", { class: "hint" }, copy.sign.validUntil(formatWhen(expiresAt(challenge)))),
-    el("p", { class: "warning" }, copy.sign.onlyIf(challenge.name)),
-    el("p", {}, copy.sign.step1),
-    el("p", {}, copy.sign.step2),
-    el("p", { class: "hint" }, copy.sign.theyLearn),
-    el("p", { class: "hint", "data-testid": "key-privacy" }, copy.sign.keyPrivacy),
-    el("div", { class: "actions" }, continueButton),
-    button(copy.sign.noWallet, () => showReachingWallet(session), { class: "link" }),
   );
 }
 
@@ -263,6 +297,7 @@ async function continueWithAccount(
   const text = messageToSign(challenge, { address, chainId }, session.site);
   showPage(
     session.root,
+    stages(copy.stages.signer, "sign"),
     el("h1", {}, copy.sign.waitingForWallet),
     el(
       "p",
@@ -345,7 +380,12 @@ async function proveSignature(
   signature: Uint8Array,
   address: Address,
 ): Promise<{ zk: Zk; proof: Uint8Array } | null> {
-  showPage(session.root, el("h1", { "data-testid": "preparing-proof" }, copy.sign.preparingProof));
+  showPage(
+    session.root,
+    stages(copy.stages.signer, "prepare"),
+    el("h1", { "data-testid": "preparing-proof" }, copy.sign.preparingProof),
+    el("div", { class: "working", role: "progressbar" }),
+  );
   await nextPaint();
   const zk = await session.zk;
   const publicKey = publicKeyOfSignature(text, signature);
@@ -354,12 +394,13 @@ async function proveSignature(
     return null;
   }
   try {
-    const proof = zk.prove({
+    const secrets = { publicKey: publicKey.value, signature: compactSignature(signature) };
+    const made = zk.prove({
       digest: personalSignDigest(text),
       address: addressBytes,
-      publicKey: publicKey.value,
-      signature: compactSignature(signature),
+      ...secrets,
     });
+    const proof = made === null ? null : proofFreeOf(made, Object.values(secrets));
     return proof === null ? null : { zk, proof };
   } catch {
     return null;
@@ -438,7 +479,7 @@ async function deliver(session: Session, plaintext: Plaintext): Promise<void> {
   } else if (plaintext.kind === "proof" && isExpired(challenge, sent.value.receivedAt)) {
     showProblem(session, copy.sign.lateDelivery, "other");
   } else {
-    showDone(session, plaintext, disconnected);
+    showDone(session, plaintext, disconnected, sealed.length);
   }
 }
 
@@ -453,20 +494,81 @@ function closingNotes(disconnected: boolean): HTMLElement[] {
   ];
 }
 
-function showDone(session: Session, plaintext: Plaintext, disconnected: boolean): void {
+function receipt(
+  name: string,
+  heading: string,
+  isNote: boolean,
+  bytes: number,
+  wasUploaded: boolean,
+): HTMLElement {
+  return el(
+    "section",
+    { class: "receipt", "data-testid": "receipt" },
+    el("h2", {}, heading),
+    !isNote && disclosure(name, true),
+    el(
+      "p",
+      {},
+      (isNote ? copy.sign.receiptNote : copy.sign.receiptSent)(
+        wasUploaded ? copy.sign.carriers.upload : copy.sign.carriers.file,
+        bytes.toLocaleString("en"),
+      ),
+    ),
+    !isNote && el("p", { class: "checked" }, checkIcon(), copy.sign.receiptChecked),
+    wasUploaded &&
+      el(
+        "details",
+        {},
+        el("summary", {}, copy.sign.verifyHeading),
+        el("ol", { class: "explain" }, ...copy.sign.verifySteps.map((step) => el("li", {}, step))),
+        el(
+          "p",
+          {},
+          `${copy.sign.verifyLocal} `,
+          el("a", { href: LOCAL_APP_RELEASES }, copy.sign.verifyLocalLink),
+        ),
+      ),
+  );
+}
+
+function showDone(
+  session: Session,
+  plaintext: Plaintext,
+  disconnected: boolean,
+  sealedBytes: number,
+): void {
   const { challenge } = session;
   showPage(
     session.root,
-    el("h1", { "data-testid": "done" }, copy.sign.doneTitle(challenge.name)),
-    plaintext.kind === "proof"
-      ? el(
-          "div",
-          {},
-          el("p", {}, copy.sign.doneProof(challenge.name)),
-          addressBlock(plaintext.address),
-        )
-      : el("p", {}, copy.sign.doneNote(challenge.name)),
-    ...closingNotes(disconnected),
+    plaintext.kind === "proof" && stages(copy.stages.signer, null),
+    el(
+      "h1",
+      { class: "sealed", "data-testid": "done" },
+      checkIcon(),
+      (plaintext.kind === "proof" ? copy.sign.doneTitle : copy.sign.doneNoteTitle)(challenge.name),
+    ),
+    split(
+      [
+        plaintext.kind === "proof"
+          ? el(
+              "div",
+              {},
+              el("p", {}, copy.sign.doneProof(challenge.name)),
+              addressBlock(plaintext.address),
+            )
+          : el("p", {}, copy.sign.doneNote(challenge.name)),
+        ...closingNotes(disconnected),
+      ],
+      [
+        receipt(
+          challenge.name,
+          copy.sign.receiptHeading,
+          plaintext.kind === "notice",
+          sealedBytes,
+          true,
+        ),
+      ],
+    ),
   );
 }
 
@@ -488,6 +590,7 @@ function showHandoff(session: Session, file: File, isNote: boolean, disconnected
   const canShareFile = navigator.canShare?.(shared) === true;
   showPage(
     session.root,
+    !isNote && stages(copy.stages.signer, "send"),
     el("h1", { "data-testid": "handoff" }, copy.sign.handoffTitle(challenge.name)),
     isNote && el("p", {}, copy.sign.noteReady),
     el("p", {}, copy.sign.handoffHint),
@@ -509,6 +612,7 @@ function showHandoff(session: Session, file: File, isNote: boolean, disconnected
         copy.sign.downloadAnswer,
       ),
     ),
+    receipt(challenge.name, copy.sign.receiptFileHeading, isNote, file.size, false),
     ...closingNotes(disconnected),
   );
 }

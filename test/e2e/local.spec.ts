@@ -44,7 +44,11 @@ test("a local request is answered over the people's own channel and no page call
   });
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
-  await chooseAnswerFile(page, await downloadAnswerFile(signer.page));
+  const file = await downloadAnswerFile(signer.page);
+  await expect(signer.page.getByTestId("receipt")).toContainText(
+    `file of ${file.buffer.length.toLocaleString("en")} bytes`,
+  );
+  await chooseAnswerFile(page, file);
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
     timeout: ZK_WAIT_MS,
   });

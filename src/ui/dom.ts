@@ -4,6 +4,7 @@ import { copy } from "./copy";
 export type Child = Node | string | false | null | undefined;
 
 export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const CHECK_PATH_UNITS = "1";
 const COPIED_FEEDBACK_MS = 2000;
 
 /** Builds an element with attributes and children. Text is only ever added as text nodes. */
@@ -40,6 +41,82 @@ export function showPage(root: HTMLElement, ...children: Child[]): void {
   root.replaceChildren(
     el("main", { class: "page" }, el("p", { class: "brand" }, copy.brand), ...children),
   );
+}
+
+/** The stages of a flow in their order. */
+export function stageNames<Stage extends string>(labels: Record<Stage, string>): Stage[] {
+  return Object.keys(labels) as Stage[];
+}
+
+/**
+ * The stages of a flow as a numbered list, in the order `labels` lists them. Stages before
+ * `current` are marked done and `current` is the current step; null means all are done.
+ */
+export function stages<Stage extends string>(
+  labels: Record<Stage, string>,
+  current: Stage | null,
+): HTMLOListElement {
+  const names = stageNames(labels);
+  const currentIndex = current === null ? names.length : names.indexOf(current);
+  return el(
+    "ol",
+    { class: "stages" },
+    ...names.map((name, index) => {
+      const label = labels[name];
+      const state: Record<string, string> =
+        index < currentIndex
+          ? { class: "done" }
+          : index === currentIndex
+            ? { "aria-current": "step" }
+            : {};
+      return el("li", state, label);
+    }),
+  );
+}
+
+/** A bar standing for a value that was not sent; it reads as "not sent" to a screen reader. */
+export function redacted(): HTMLSpanElement {
+  return el("span", { class: "redacted" }, copy.disclosure.notSent);
+}
+
+/**
+ * The same items as they exist on the signer's computer and as `name` receives them, with a bar
+ * over each one that is not sent. `inked` marks the bars for their draw-in animation.
+ */
+export function disclosure(name: string, inked: boolean): HTMLTableElement {
+  return el(
+    "table",
+    { class: inked ? "disclosure inked" : "disclosure", "data-testid": "disclosure" },
+    el(
+      "thead",
+      {},
+      el(
+        "tr",
+        {},
+        el("td", {}),
+        el("th", { scope: "col" }, copy.disclosure.here),
+        el("th", { scope: "col" }, copy.disclosure.there(name)),
+      ),
+    ),
+    el(
+      "tbody",
+      {},
+      ...copy.disclosure.rows.map((row) =>
+        el(
+          "tr",
+          {},
+          el("th", { scope: "row" }, row.item),
+          el("td", {}, row.here),
+          el("td", {}, row.there ?? redacted()),
+        ),
+      ),
+    ),
+  );
+}
+
+/** Two columns side by side on a wide screen, stacked in order on a narrow one. */
+export function split(first: Child[], second: Child[]): HTMLDivElement {
+  return el("div", { class: "split" }, el("div", {}, ...first), el("div", {}, ...second));
 }
 
 /** Writes text to the clipboard; resolves false when the browser refuses. */
@@ -99,6 +176,8 @@ export function checkIcon(): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(SVG_NAMESPACE, "path");
   path.setAttribute("d", "M5 13l4 4L19 7");
+  path.setAttribute("pathLength", CHECK_PATH_UNITS);
+  svg.style.setProperty("--whole-path", CHECK_PATH_UNITS);
   svg.append(path);
   return svg;
 }
