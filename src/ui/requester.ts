@@ -684,16 +684,14 @@ function renderWaitingPage(
     requestIdHex: idHex,
     readToken: readToken(secret),
     isShown: () => result.isConnected,
-    onReplies: async (fresh) => {
-      for (const reply of fresh) {
-        const verdict = await whileChecking(
-          judgeEnvelope(reply.sealed, challenge, secret, reply.receivedAt),
-        );
-        if (verdict === null) {
-          checkerProblem.textContent = copy.waiting.cannotVerify;
-        } else {
-          showVerdict(verdict);
-        }
+    onReply: async (reply) => {
+      const verdict = await whileChecking(
+        judgeEnvelope(reply.sealed, challenge, secret, reply.receivedAt),
+      );
+      if (verdict === null) {
+        checkerProblem.textContent = copy.waiting.cannotVerify;
+      } else {
+        showVerdict(verdict);
       }
     },
   });

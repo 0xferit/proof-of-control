@@ -6,14 +6,34 @@ type Watch = {
   readToken: Uint8Array;
   /** Whether the page that shows the replies is still on screen; polling ends when it is not. */
   isShown: () => boolean;
-  onReplies: (fresh: RelayReply[]) => Promise<void>;
+  onReply: (reply: RelayReply) => Promise<void>;
 };
 
 /**
- * Checks the request's mailbox now and then, slowing down the longer the page waits and pausing
- * while the tab is hidden. Each reply is handed over once; a check that fails is followed by the next one.
+ * Hands each of `fresh` to `onReply` and records in `delivered` the ones it handled. A reply
+ * whose handling throws is reported and left out, so the next check fetches and offers it again.
  */
-export function watchMailbox({ requestIdHex, readToken, isShown, onReplies }: Watch): void {
+export async function handOver(
+  fresh: readonly RelayReply[],
+  delivered: Set<string>,
+  onReply: Watch["onReply"],
+  report: (problem: unknown) => void,
+): Promise<void> {
+  for (const reply of fresh) {
+    try {
+      await onReply(reply);
+      delivered.add(reply.key);
+    } catch (problem) {
+      report(problem);
+    }
+  }
+}
+
+/**
+ * Checks the request's mailbox now and then, slowing down the longer the page waits and pausing
+ * while the tab is hidden. Each reply is handed over until it has been handled once; a check that fails is followed by the next one.
+ */
+export function watchMailbox({ requestIdHex, readToken, isShown, onReply }: Watch): void {
   const startedAt = Date.now();
   const delivered = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -33,13 +53,7 @@ export function watchMailbox({ requestIdHex, readToken, isShown, onReplies }: Wa
     try {
       if (!document.hidden) {
         const fetched = await fetchReplies(requestIdHex, readToken, delivered);
-        const fresh = fetched.ok ? fetched.value : [];
-        for (const reply of fresh) {
-          delivered.add(reply.key);
-        }
-        if (fresh.length > 0) {
-          await onReplies(fresh);
-        }
+        await handOver(fetched.ok ? fetched.value : [], delivered, onReply, console.error);
       }
     } finally {
       checking = false;
