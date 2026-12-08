@@ -45,11 +45,19 @@ export function personalSignDigest(text: string): Uint8Array {
 }
 
 /**
- * Recovers the signing address of a 65 byte `r || s || v` signature over `text`.
+ * Recovers the signing address of a 65 byte `r || s || v` personal_sign signature over `text`.
  * `v` may be 27, 28, 0 or 1. A high `s` is accepted because wallets in the wild produce it.
  */
 export function recoverAddress(
   text: string,
+  signature: Uint8Array,
+): Result<Address, SignatureProblem> {
+  return recoverAddressOfDigest(personalSignDigest(text), signature);
+}
+
+/** Recovers the signing address of a 65 byte `r || s || v` signature over a 32 byte digest. */
+export function recoverAddressOfDigest(
+  digest: Uint8Array,
   signature: Uint8Array,
 ): Result<Address, SignatureProblem> {
   if (signature.length !== SIGNATURE_BYTES) {
@@ -70,7 +78,7 @@ export function recoverAddress(
   try {
     const recovered = secp256k1.Signature.fromBytes(compact, "compact")
       .addRecoveryBit(recoveryId)
-      .recoverPublicKey(personalSignDigest(text));
+      .recoverPublicKey(digest);
     const uncompressed = recovered.toBytes(false);
     const publicKey = uncompressed.slice(UNCOMPRESSED_POINT_TAG_BYTES);
     const hash = keccak256(publicKey);

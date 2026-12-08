@@ -33,6 +33,7 @@ import {
 } from "../protocol";
 import { copy } from "./copy";
 import { addressBlock, button, checkIcon, copyButton, el, field, showPage } from "./dom";
+import { verifySignatureAsProof } from "./interim-proof";
 import { fetchLocalAbout } from "./local-app";
 import { watchMailbox } from "./mailbox-watch";
 import { encodeQr, qrSvg } from "./qr";
@@ -333,7 +334,7 @@ async function judgeEnvelope(
   if (!opened.ok) {
     return { kind: opened.problem === "newer-version" ? "newer-version" : "unreadable" };
   }
-  return verifyAnswer(challenge, opened.value, siteOfPage(), observedAt);
+  return verifyAnswer(challenge, opened.value, siteOfPage(), observedAt, verifySignatureAsProof);
 }
 
 function compareBox(shown: Address): HTMLElement {

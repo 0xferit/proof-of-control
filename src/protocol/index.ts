@@ -16,6 +16,7 @@ export { nowSeconds } from "./clock";
 export {
   personalSignDigest,
   recoverAddress,
+  recoverAddressOfDigest,
   type SignatureProblem,
   toChecksumAddress,
 } from "./evm";

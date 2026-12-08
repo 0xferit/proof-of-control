@@ -1,8 +1,9 @@
 import { compareAddresses } from "./address";
 import { isExpired } from "./challenge";
-import { recoverAddress } from "./evm";
+import { personalSignDigest } from "./evm";
+import { fromHex } from "./hex";
 import { messageToSign } from "./siwe";
-import type { Challenge, Plaintext, Site, Verdict } from "./types";
+import type { Challenge, Plaintext, ProofVerifier, Site, Verdict } from "./types";
 
 /** Whether a verdict is a result worth keeping, as opposed to a failure to read or check. */
 export function isConclusive(verdict: Verdict): boolean {
@@ -11,14 +12,16 @@ export function isConclusive(verdict: Verdict): boolean {
 
 /**
  * Judges one opened answer. The signed text is rebuilt from the requester's own challenge and
- * this page's location plus the signer's claimed address and chain id, so a signature over any
- * other text is `unchecked`. `observedAt` is when the answer was observed, in Unix seconds: the relay's receipt time for a relayed answer, the requester's check time for a pasted one.
+ * this page's location plus the signer's claimed address and chain id; `verifyProof` must accept
+ * a proof that the claimed address signed that text, so a proof of any other statement is
+ * `unchecked`. `observedAt` is when the answer was observed, in Unix seconds: the relay's receipt time for a relayed answer, the requester's check time for a pasted one.
  */
 export function verifyAnswer(
   challenge: Challenge,
   plaintext: Plaintext,
   site: Site,
   observedAt: number,
+  verifyProof: ProofVerifier,
 ): Verdict {
   if (plaintext.kind === "notice") {
     return { kind: "notice", reason: plaintext.reason };
@@ -28,11 +31,18 @@ export function verifyAnswer(
     { address: plaintext.address, chainId: plaintext.chainId },
     site,
   );
-  const recovered = recoverAddress(text, plaintext.signature);
-  if (!recovered.ok || recovered.value !== plaintext.address) {
+  const address = plaintext.address;
+  const addressBytes = fromHex(address);
+  if (
+    addressBytes === null ||
+    !verifyProof({
+      digest: personalSignDigest(text),
+      address: addressBytes,
+      proof: plaintext.proof,
+    })
+  ) {
     return { kind: "unchecked" };
   }
-  const address = plaintext.address;
   if (challenge.expected !== null) {
     const comparison = compareAddresses(challenge.expected, address);
     if (!comparison.same) {

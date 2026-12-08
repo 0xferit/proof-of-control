@@ -1,3 +1,4 @@
+import type { ProofVerifier } from "../protocol/types";
 import { ADDRESS_BYTES, COMPACT_SIGNATURE_BYTES, SCALAR_BYTES } from "../protocol/wire";
 
 /**
@@ -19,7 +20,7 @@ export type ProveInput = {
   signature: Uint8Array;
 };
 
-export type VerifyInput = { digest: Uint8Array; address: Uint8Array; proof: Uint8Array };
+export type VerifyInput = Parameters<ProofVerifier>[0];
 
 export const ZK_MODULE_URL = new URL("../../zk/dist/wallet-proof-zk.wasm", import.meta.url);
 

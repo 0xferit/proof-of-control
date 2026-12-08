@@ -3,22 +3,16 @@ import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { toChecksumAddress } from "./evm";
 import { fromHex } from "./hex";
-import { PROOF_NAMESPACE, SIGNER_NOTICE_REASONS } from "./policy";
+import { ANSWER_MAX_BYTES, PROOF_NAMESPACE, SIGNER_NOTICE_REASONS } from "./policy";
 import { fail, ok, type Result } from "./result";
 import type { Challenge, Plaintext } from "./types";
-import {
-  ADDRESS_BYTES,
-  INVALID_VERSION,
-  KEY_BYTES,
-  REQUEST_ID_BYTES,
-  SIGNATURE_BYTES,
-} from "./wire";
+import { ADDRESS_BYTES, INVALID_VERSION, KEY_BYTES, REQUEST_ID_BYTES } from "./wire";
 
 const READ_TOKEN_DOMAIN = "wallet-proof read v1";
 const ANSWER_DOMAIN = "wallet-proof answer v1";
 const IV_BYTES = 12;
 const CHAIN_ID_BYTES = BigUint64Array.BYTES_PER_ELEMENT;
-const PLAINTEXT_VERSION = 1;
+const PLAINTEXT_VERSION = 2;
 const KIND_PROOF = 1;
 const KIND_NOTICE = 2;
 const NAMESPACE_EIP155 = 1;
@@ -32,8 +26,8 @@ const NOTICE_BYTES = REASON_OFFSET + 1;
 const AES_GCM = "AES-GCM";
 const CHAIN_ID_OFFSET = PROOF_HEADER_BYTES;
 const ADDRESS_OFFSET = CHAIN_ID_OFFSET + CHAIN_ID_BYTES;
-const SIGNATURE_OFFSET = ADDRESS_OFFSET + ADDRESS_BYTES;
-const PROOF_BYTES = SIGNATURE_OFFSET + SIGNATURE_BYTES;
+const PROOF_OFFSET = ADDRESS_OFFSET + ADDRESS_BYTES;
+const MIN_PROOF_BYTES = 1;
 const EPHEMERAL_KEY_OFFSET = 0;
 const IV_OFFSET = EPHEMERAL_KEY_OFFSET + KEY_BYTES;
 const CIPHERTEXT_OFFSET = IV_OFFSET + IV_BYTES;
@@ -95,14 +89,14 @@ function encodePlaintext(plaintext: Plaintext): Uint8Array {
     notice[REASON_OFFSET] = SIGNER_NOTICE_REASONS.indexOf(plaintext.reason);
     return notice;
   }
-  const bytes = new Uint8Array(PROOF_BYTES);
+  const bytes = new Uint8Array(PROOF_OFFSET + plaintext.proof.length);
   const view = new DataView(bytes.buffer);
   bytes[VERSION_OFFSET] = PLAINTEXT_VERSION;
   bytes[KIND_OFFSET] = KIND_PROOF;
   bytes[NAMESPACE_OFFSET] = NAMESPACE_EIP155;
   view.setBigUint64(CHAIN_ID_OFFSET, BigInt(plaintext.chainId));
   bytes.set(fromHex(plaintext.address) ?? new Uint8Array(ADDRESS_BYTES), ADDRESS_OFFSET);
-  bytes.set(plaintext.signature, SIGNATURE_OFFSET);
+  bytes.set(plaintext.proof, PROOF_OFFSET);
   return bytes;
 }
 
@@ -114,12 +108,15 @@ function decodePlaintext(bytes: Uint8Array): Result<Plaintext, OpenProblem> {
   if (version > PLAINTEXT_VERSION) {
     return fail("newer-version");
   }
+  if (version < PLAINTEXT_VERSION) {
+    return fail("unreadable");
+  }
   const kind = bytes[KIND_OFFSET];
   if (kind === KIND_NOTICE && bytes.length === NOTICE_BYTES) {
     const reason = SIGNER_NOTICE_REASONS[bytes[REASON_OFFSET] ?? SIGNER_NOTICE_REASONS.length];
     return reason === undefined ? fail("unreadable") : ok({ kind: "notice", reason });
   }
-  if (kind !== KIND_PROOF || bytes.length !== PROOF_BYTES) {
+  if (kind !== KIND_PROOF || bytes.length < PROOF_OFFSET + MIN_PROOF_BYTES) {
     return fail("unreadable");
   }
   if (bytes[NAMESPACE_OFFSET] !== NAMESPACE_EIP155) {
@@ -133,8 +130,8 @@ function decodePlaintext(bytes: Uint8Array): Result<Plaintext, OpenProblem> {
     kind: "proof",
     namespace: PROOF_NAMESPACE,
     chainId: Number(chainId),
-    address: toChecksumAddress(bytes.slice(ADDRESS_OFFSET, SIGNATURE_OFFSET)),
-    signature: bytes.slice(SIGNATURE_OFFSET),
+    address: toChecksumAddress(bytes.slice(ADDRESS_OFFSET, PROOF_OFFSET)),
+    proof: bytes.slice(PROOF_OFFSET),
   });
 }
 
@@ -142,8 +139,23 @@ async function aesKey(raw: Uint8Array, usage: "encrypt" | "decrypt"): Promise<Cr
   return crypto.subtle.importKey("raw", raw.slice(), AES_GCM, false, [usage]);
 }
 
-/** Encrypts an answer to the requester's public key with a fresh one-time key of the signer. */
+/**
+ * Encrypts an answer to the requester's public key with a fresh one-time key of the signer.
+ * Throws for an empty proof and when the sealed answer would be larger than `ANSWER_MAX_BYTES`.
+ */
 export async function sealAnswer(challenge: Challenge, plaintext: Plaintext): Promise<Uint8Array> {
+  if (plaintext.kind === "proof" && plaintext.proof.length < MIN_PROOF_BYTES) {
+    throw new Error("an answer needs a proof");
+  }
+  const sealed = await sealBytes(challenge, encodePlaintext(plaintext));
+  if (sealed.length > ANSWER_MAX_BYTES) {
+    throw new Error(`a sealed answer of ${sealed.length} bytes exceeds ${ANSWER_MAX_BYTES}`);
+  }
+  return sealed;
+}
+
+/** Encrypts already encoded plaintext bytes; `sealAnswer` is the way to seal an answer. */
+export async function sealBytes(challenge: Challenge, encoded: Uint8Array): Promise<Uint8Array> {
   const ephemeralSecret = generateSecret();
   const ephemeralPublic = publicKeyOf(ephemeralSecret);
   const shared = x25519.getSharedSecret(ephemeralSecret, challenge.requesterKey);
@@ -153,7 +165,7 @@ export async function sealAnswer(challenge: Challenge, plaintext: Plaintext): Pr
     await crypto.subtle.encrypt(
       { name: AES_GCM, iv },
       await aesKey(key, "encrypt"),
-      encodePlaintext(plaintext).slice(),
+      encoded.slice(),
     ),
   );
   const sealed = new Uint8Array(CIPHERTEXT_OFFSET + ciphertext.length);

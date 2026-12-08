@@ -28,9 +28,16 @@ export type Plaintext =
       namespace: typeof PROOF_NAMESPACE;
       chainId: number;
       address: Address;
-      signature: Uint8Array;
+      proof: Uint8Array;
     }
   | { kind: "notice"; reason: NoticeReason };
+
+/** Checks that `proof` shows the key behind `address` signed `digest`. */
+export type ProofVerifier = (input: {
+  digest: Uint8Array;
+  address: Uint8Array;
+  proof: Uint8Array;
+}) => boolean;
 
 /** Decoded content of a link code. */
 export type Link =

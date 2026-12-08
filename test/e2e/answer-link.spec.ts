@@ -70,7 +70,7 @@ async function craftedAnswerLink(
     namespace: PROOF_NAMESPACE,
     chainId: CHAIN_ID,
     address,
-    signature: signPersonalMessage(key, text),
+    proof: signPersonalMessage(key, text),
   });
   return `${SITE.origin}${withFragment(ROUTES.answer, encodeLink({ type: "answer", requestId: challenge.requestId, envelope: sealed }))}`;
 }

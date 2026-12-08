@@ -34,6 +34,7 @@ import {
 } from "../wallet";
 import { copy } from "./copy";
 import { addressBlock, button, copyButton, el, showPage } from "./dom";
+import { verifySignatureAsProof } from "./interim-proof";
 import { encodeQr, qrSvg } from "./qr";
 import { formatWhen, siteOfPage } from "./requester";
 import { ROUTES, withFragment } from "./routes";
@@ -286,9 +287,15 @@ async function continueWithAccount(
     namespace: PROOF_NAMESPACE,
     chainId,
     address,
-    signature,
+    proof: signature,
   };
-  const verdict = verifyAnswer(challenge, plaintext, session.site, nowSeconds());
+  const verdict = verifyAnswer(
+    challenge,
+    plaintext,
+    session.site,
+    nowSeconds(),
+    verifySignatureAsProof,
+  );
   if (verdict.kind === "late") {
     showProblem(session, copy.sign.lateAnswer, "other");
     return;
