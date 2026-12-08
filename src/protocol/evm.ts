@@ -55,11 +55,36 @@ export function recoverAddress(
   return recoverAddressOfDigest(personalSignDigest(text), signature);
 }
 
+/** The 64 byte `r || s` part of a 65 byte `r || s || v` signature. */
+export function compactSignature(signature: Uint8Array): Uint8Array {
+  return signature.slice(0, COMPACT_SIGNATURE_BYTES);
+}
+
 /** Recovers the signing address of a 65 byte `r || s || v` signature over a 32 byte digest. */
 export function recoverAddressOfDigest(
   digest: Uint8Array,
   signature: Uint8Array,
 ): Result<Address, SignatureProblem> {
+  const publicKey = recoverPublicKeyOfDigest(digest, signature);
+  if (!publicKey.ok) {
+    return publicKey;
+  }
+  const hash = keccak256(publicKey.value);
+  return ok(toChecksumAddress(hash.slice(hash.length - ADDRESS_BYTES)));
+}
+
+/** The signer's 64 byte `x || y` public key, recovered from a personal_sign signature over `text`. */
+export function publicKeyOfSignature(
+  text: string,
+  signature: Uint8Array,
+): Result<Uint8Array, SignatureProblem> {
+  return recoverPublicKeyOfDigest(personalSignDigest(text), signature);
+}
+
+function recoverPublicKeyOfDigest(
+  digest: Uint8Array,
+  signature: Uint8Array,
+): Result<Uint8Array, SignatureProblem> {
   if (signature.length !== SIGNATURE_BYTES) {
     return fail("bad-length");
   }
@@ -68,7 +93,7 @@ export function recoverAddressOfDigest(
   if (recoveryId > MAX_RECOVERY_ID) {
     return fail("bad-v");
   }
-  const compact = signature.slice(0, COMPACT_SIGNATURE_BYTES);
+  const compact = compactSignature(signature);
   const r = BigInt(toPrefixedHex(compact.slice(0, SCALAR_BYTES)));
   const s = BigInt(toPrefixedHex(compact.slice(SCALAR_BYTES)));
   const order = secp256k1.Point.CURVE().n;
@@ -79,10 +104,7 @@ export function recoverAddressOfDigest(
     const recovered = secp256k1.Signature.fromBytes(compact, "compact")
       .addRecoveryBit(recoveryId)
       .recoverPublicKey(digest);
-    const uncompressed = recovered.toBytes(false);
-    const publicKey = uncompressed.slice(UNCOMPRESSED_POINT_TAG_BYTES);
-    const hash = keccak256(publicKey);
-    return ok(toChecksumAddress(hash.slice(hash.length - ADDRESS_BYTES)));
+    return ok(recovered.toBytes(false).slice(UNCOMPRESSED_POINT_TAG_BYTES));
   } catch {
     return fail("no-recovery");
   }

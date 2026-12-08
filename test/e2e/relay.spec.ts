@@ -38,6 +38,7 @@ import {
   downloadAnswerFile,
   dropAnswerFile,
   NAME,
+  PROVING_WAIT_MS,
   signerPage,
 } from "../support/flows";
 import { addressOfKey } from "../support/sign";
@@ -261,7 +262,7 @@ test("23. an answer reaches the requester without a paste and the signer sees Do
   const link = await createRequest(page);
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("done")).toBeVisible();
+  await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: PROVING_WAIT_MS });
   await expect(signer.page.getByTestId("answer-file")).toHaveCount(0);
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "signed", { timeout: POLL_WAIT_MS });
@@ -276,7 +277,7 @@ test("24. a refused relay gives the signer a file, and dropping it on the waitin
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await signer.page.route(`**${API_ROOT}/**`, (route) => route.abort());
   await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("handoff")).toBeVisible();
+  await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: PROVING_WAIT_MS });
   await dropAnswerFile(page, await downloadAnswerFile(signer.page));
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
 });
@@ -302,7 +303,7 @@ test("24a. a full mailbox offers the file without retrying", async ({ browser, p
     }
   });
   await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("answer-file")).toBeVisible();
+  await expect(signer.page.getByTestId("answer-file")).toBeVisible({ timeout: PROVING_WAIT_MS });
   expect(posts).toBe(1);
 });
 
@@ -324,6 +325,8 @@ test("29. a proof the relay receives after the request ran out is reported as to
   await installTestWallet(page, { privateKeys: [KEY_A] });
   await page.goto(link);
   await page.getByTestId("continue").click();
-  await expect(page.getByTestId("problem")).toContainText("ran out before your answer arrived");
+  await expect(page.getByTestId("problem")).toContainText("ran out before your answer arrived", {
+    timeout: PROVING_WAIT_MS,
+  });
   await expect(page.getByTestId("done")).toHaveCount(0);
 });

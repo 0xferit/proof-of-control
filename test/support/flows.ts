@@ -8,6 +8,12 @@ import { installTestWallet, type TestWalletOptions } from "./test-wallet";
 
 export const NAME = "Alice's Bakery";
 
+/** Every request for a WebAssembly module, for tests that make the module fail to load. */
+export const WASM_REQUESTS = /\.wasm$/;
+
+/** How long a signer page may take to prove a signature before a test gives up on it. */
+export const PROVING_WAIT_MS = 30_000;
+
 const ADDRESS_A = addressOfKey(KEY_A);
 
 export type RequestOptions = { wallet?: Address | null; lifetime?: string };

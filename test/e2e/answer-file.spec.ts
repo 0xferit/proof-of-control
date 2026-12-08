@@ -26,8 +26,10 @@ import {
   NAME,
   signAndDownload,
   signerPage,
+  WASM_REQUESTS,
 } from "../support/flows";
-import { addressOfKey, signPersonalMessage } from "../support/sign";
+import { proofOf } from "../support/proofs";
+import { addressOfKey } from "../support/sign";
 import { SITE } from "../support/site";
 import { installTestWallet } from "../support/test-wallet";
 
@@ -68,7 +70,7 @@ async function craftedAnswerFile(
     namespace: PROOF_NAMESPACE,
     chainId: CHAIN_ID,
     address,
-    proof: signPersonalMessage(key, text),
+    proof: await proofOf(key, text),
   });
   return {
     name: answerFileName(challenge.requestId),
@@ -346,4 +348,22 @@ test("30. a file for another request is refused with its message", async ({ page
     "This answer belongs to a different request.",
   );
   await expect(page.getByTestId("verdict")).toHaveCount(0);
+});
+
+test("31. a waiting page that cannot load the checker says so for a proof and still reads a notice", async ({
+  page,
+}) => {
+  const request = await craftedRequest();
+  await page.route(WASM_REQUESTS, (route) => route.abort());
+  await page.goto(withFragment(ROUTES.request, request.privateCode));
+  await page.getByRole("button", { name: "Yes" }).click();
+  await chooseAnswerFile(page, await craftedAnswerFile(request.challenge, KEY_A));
+  await expect(page.getByTestId("answer-file-problem")).toContainText("could not load the checker");
+  await expect(page.getByTestId("verdict")).toHaveCount(0);
+  const notice = await sealAnswer(request.challenge, { kind: "notice", reason: "cannot-connect" });
+  await chooseAnswerFile(page, {
+    name: answerFileName(request.challenge.requestId),
+    buffer: Buffer.from(encodeAnswerFile(request.challenge.requestId, notice)),
+  });
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "notice");
 });

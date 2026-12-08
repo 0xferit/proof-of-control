@@ -24,6 +24,7 @@ import {
   NAME_MAX_CHARS,
   nowSeconds,
   openAnswer,
+  type ProofVerifier,
   parseAddress,
   REASON_MAX_CHARS,
   REQUEST_ID_BYTES,
@@ -34,9 +35,9 @@ import {
   type Verdict,
   verifyAnswer,
 } from "../protocol";
+import { fetchZk, type Zk } from "../zk";
 import { copy } from "./copy";
 import { addressBlock, button, checkIcon, copyButton, el, field, showPage } from "./dom";
-import { verifySignatureAsProof } from "./interim-proof";
 import { fetchLocalAbout } from "./local-app";
 import { watchMailbox } from "./mailbox-watch";
 import { encodeQr, qrSvg } from "./qr";
@@ -323,7 +324,8 @@ export async function judgeAnswerFile(
   if (!decoded.ok) {
     return { message: ANSWER_FILE_MESSAGES[decoded.problem] };
   }
-  return { verdict: await judgeEnvelope(decoded.value, challenge, secret, observedAt) };
+  const verdict = await judgeEnvelope(decoded.value, challenge, secret, observedAt);
+  return verdict === null ? { message: copy.waiting.cannotVerify } : { verdict };
 }
 
 const ANSWER_FILE_INPUT_ID = "answer-file";
@@ -334,17 +336,29 @@ const ANSWER_FILE_MESSAGES: Record<AnswerFileProblem, string> = {
   "other-request": copy.answerFile.otherRequest,
 };
 
+let zkLoading: Promise<Zk | null> | undefined;
+const NOTICES_CARRY_NO_PROOF: ProofVerifier = () => false;
+
 async function judgeEnvelope(
   envelope: Uint8Array,
   challenge: Challenge,
   secret: Uint8Array,
   observedAt: number,
-): Promise<Verdict> {
+): Promise<Verdict | null> {
   const opened = await openAnswer(envelope, challenge, secret);
   if (!opened.ok) {
     return { kind: opened.problem === "newer-version" ? "newer-version" : "unreadable" };
   }
-  return verifyAnswer(challenge, opened.value, siteOfPage(), observedAt, verifySignatureAsProof);
+  const site = siteOfPage();
+  if (opened.value.kind === "notice") {
+    return verifyAnswer(challenge, opened.value, site, observedAt, NOTICES_CARRY_NO_PROOF);
+  }
+  zkLoading ??= fetchZk();
+  const zk = await zkLoading;
+  if (zk === null) {
+    zkLoading = undefined;
+  }
+  return zk === null ? null : verifyAnswer(challenge, opened.value, site, observedAt, zk.verify);
 }
 
 function compareBox(shown: Address): HTMLElement {
@@ -480,6 +494,11 @@ function renderWaitingPage(
   const result = el("div", { "aria-live": "polite", "data-testid": "result" });
   let uncheckedCount = 0;
   const uncheckedNote = el("p", { class: "hint", "data-testid": "unchecked-count" });
+  const checkerProblem = el("p", {
+    class: "warning",
+    role: "alert",
+    "data-testid": "checker-problem",
+  });
   const showVerdict = (verdict: Verdict): void => {
     if (verdict.kind === "unchecked" || verdict.kind === "unreadable") {
       uncheckedCount += 1;
@@ -539,7 +558,7 @@ function renderWaitingPage(
     mode.kind === "hosted"
       ? copy.waiting.shareText(challenge.name, signerLink)
       : copy.waiting.shareTextLocal(challenge.name, signerLink, LOCAL_APP_RELEASES, mode.sha256);
-  const fileBlock = [uncheckedNote, dropZone];
+  const fileBlock = [checkerProblem, uncheckedNote, dropZone];
   const [fileFirst, fileLast] = mode.kind === "local" ? [fileBlock, []] : [[], fileBlock];
   const qr = encodeQr(signerLink);
   const sharePart =
@@ -590,7 +609,12 @@ function renderWaitingPage(
     isShown: () => result.isConnected,
     onAnswers: async (fresh) => {
       for (const answer of fresh) {
-        showVerdict(await judgeEnvelope(answer.sealed, challenge, secret, answer.receivedAt));
+        const verdict = await judgeEnvelope(answer.sealed, challenge, secret, answer.receivedAt);
+        if (verdict === null) {
+          checkerProblem.textContent = copy.waiting.cannotVerify;
+        } else {
+          showVerdict(verdict);
+        }
       }
     },
   });

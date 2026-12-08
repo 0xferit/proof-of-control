@@ -100,6 +100,8 @@ export const copy = {
 
   waiting: {
     title: "Send them this link",
+    cannotVerify:
+      "This browser could not load the checker for their answer. Open this page in an up-to-date desktop browser.",
     shareText: (name: string, link: string) => `${askLine(name)} ${openLine(link)}`,
     shareTextLocal: (name: string, link: string, releases: string, sha256: string | null) =>
       `${askLine(name)} First start the ${APP_NAME} local app (get it at ${releases}${sha256 === null ? "" : `; its SHA-256 should be ${sha256}`}). ${openLine(link)} Then send back the answer file it gives you.`,
@@ -189,12 +191,17 @@ export const copy = {
     step2: "2. Your wallet asks you to sign a short text. That is free and cannot move money.",
     theyLearn:
       "They learn this wallet's address, so they can see its balance and history, and get a signed note they can show to others.",
+    keyPrivacy:
+      "Nobody, them included, learns your wallet's public key from this answer. It stays private only until this wallet sends a transaction or gives a signature to another site or app.",
     continue: "Continue with my wallet",
     noWallet: "I don't have my wallet on this device",
     expired:
       "This request has run out. If that seems wrong, the date on this device or theirs may be off. Ask for a new link.",
     future:
       "This request is dated in the future. The date on this device or theirs may be off. Ask for a new link.",
+    computerTitle: "Open this link on a computer",
+    useComputer:
+      "Answering needs a computer: preparing the proof takes more than a phone or tablet can do. Copy this link and open it in a browser on a computer that has your wallet.",
     reachTitle: "Open this link where your wallet is",
     reachComputer: "Is your wallet in another browser? Copy this link and open it there.",
     reachPhone:
@@ -236,6 +243,9 @@ export const copy = {
     downloadAnswer: "Download answer file",
     disconnectManually: "You can disconnect this site in your wallet's settings.",
     lateAnswer: "The request ran out while you were signing. Ask for a new link.",
+    preparingProof: "Preparing your answer. This takes a few seconds.",
+    proofFailed:
+      "This browser could not prepare your answer. Try again in an up-to-date desktop browser, or let them know.",
     lateDelivery: "The request ran out before your answer arrived. Ask for a new link.",
     doneTitle: (name: string) => `Done. Your answer is on its way to ${name}.`,
     doneProof: (name: string) => `${name} will be able to see that you control this wallet:`,

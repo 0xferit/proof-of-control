@@ -4,6 +4,7 @@ import {
   answerFileName,
   type Challenge,
   checkFreshness,
+  compactSignature,
   compareAddresses,
   decodeLink,
   encodeAnswerFile,
@@ -19,7 +20,11 @@ import {
   nowSeconds,
   type Plaintext,
   PROOF_NAMESPACE,
+  type ProofVerifier,
   parseAddress,
+  personalSignDigest,
+  publicKeyOfSignature,
+  recoverAddress,
   SIGNATURE_BYTES,
   sealAnswer,
   toHex,
@@ -30,13 +35,14 @@ import { postAnswer } from "../relay/client";
 import {
   detectInAppBrowser,
   discoverWallets,
+  isPhoneOrTablet,
   type WalletInfo,
   type WalletProblem,
   walletRequest,
 } from "../wallet";
+import { fetchZk, type Zk } from "../zk";
 import { copy } from "./copy";
 import { addressBlock, button, copyButton, el, showPage } from "./dom";
-import { verifySignatureAsProof } from "./interim-proof";
 import { encodeQr, qrSvg } from "./qr";
 import { formatWhen, siteOfPage } from "./requester";
 
@@ -56,6 +62,7 @@ type Session = {
   wallet: WalletInfo | null;
   mismatches: number;
   busy: boolean;
+  zk: Promise<Zk | null>;
 };
 
 function shortAddress(address: string): string {
@@ -97,6 +104,10 @@ export function showSignerPage(root: HTMLElement): void {
     );
     return;
   }
+  if (isPhoneOrTablet(navigator)) {
+    showComputerPage(root);
+    return;
+  }
   const session: Session = {
     root,
     challenge,
@@ -104,8 +115,18 @@ export function showSignerPage(root: HTMLElement): void {
     wallet: null,
     mismatches: 0,
     busy: false,
+    zk: fetchZk(),
   };
   showIntro(session);
+}
+
+function showComputerPage(root: HTMLElement): void {
+  showPage(
+    root,
+    el("h1", {}, copy.sign.computerTitle),
+    el("p", { "data-testid": "use-computer" }, copy.sign.useComputer),
+    copyButton(copy.waiting.copyLink, location.href),
+  );
 }
 
 function showIntro(session: Session): void {
@@ -137,6 +158,7 @@ function showIntro(session: Session): void {
     el("p", {}, copy.sign.step1),
     el("p", {}, copy.sign.step2),
     el("p", { class: "hint" }, copy.sign.theyLearn),
+    el("p", { class: "hint", "data-testid": "key-privacy" }, copy.sign.keyPrivacy),
     el("div", { class: "actions" }, continueButton),
     button(copy.sign.noWallet, () => showReachingWallet(session), { class: "link" }),
   );
@@ -283,25 +305,8 @@ async function continueWithAccount(
     showProblem(session, copy.sign.smartWallet, "smart-wallet");
     return;
   }
-  const plaintext: Plaintext = {
-    kind: "proof",
-    namespace: PROOF_NAMESPACE,
-    chainId,
-    address,
-    proof: signature,
-  };
-  const verdict = verifyAnswer(
-    challenge,
-    plaintext,
-    session.site,
-    nowSeconds(),
-    verifySignatureAsProof,
-  );
-  if (verdict.kind === "late") {
-    showProblem(session, copy.sign.lateAnswer, "other");
-    return;
-  }
-  if (verdict.kind !== "signed" && verdict.kind !== "answered") {
+  const signer = recoverAddress(text, signature);
+  if (!signer.ok || signer.value !== address) {
     session.mismatches += 1;
     showProblem(
       session,
@@ -311,7 +316,70 @@ async function continueWithAccount(
     );
     return;
   }
+  if (isExpired(challenge, nowSeconds())) {
+    showProblem(session, copy.sign.lateAnswer, "other");
+    return;
+  }
+  const proved = await proveSignature(session, text, signature, address);
+  if (proved === null) {
+    showProblem(session, copy.sign.proofFailed, "other", false);
+    return;
+  }
+  const plaintext: Plaintext = {
+    kind: "proof",
+    namespace: PROOF_NAMESPACE,
+    chainId,
+    address,
+    proof: proved.proof,
+  };
+  const verifyOrRefuse: ProofVerifier = (input) => {
+    try {
+      return proved.zk.verify(input);
+    } catch {
+      return false;
+    }
+  };
+  const verdict = verifyAnswer(challenge, plaintext, session.site, nowSeconds(), verifyOrRefuse);
+  if (verdict.kind === "late") {
+    showProblem(session, copy.sign.lateAnswer, "other");
+    return;
+  }
+  if (verdict.kind !== "signed" && verdict.kind !== "answered") {
+    showProblem(session, copy.sign.proofFailed, "other", false);
+    return;
+  }
   await deliver(session, plaintext);
+}
+
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+}
+
+async function proveSignature(
+  session: Session,
+  text: string,
+  signature: Uint8Array,
+  address: Address,
+): Promise<{ zk: Zk; proof: Uint8Array } | null> {
+  showPage(session.root, el("h1", { "data-testid": "preparing-proof" }, copy.sign.preparingProof));
+  await nextPaint();
+  const zk = await session.zk;
+  const publicKey = publicKeyOfSignature(text, signature);
+  const addressBytes = fromHex(address);
+  if (zk === null || !publicKey.ok || addressBytes === null) {
+    return null;
+  }
+  try {
+    const proof = zk.prove({
+      digest: personalSignDigest(text),
+      address: addressBytes,
+      publicKey: publicKey.value,
+      signature: compactSignature(signature),
+    });
+    return proof === null ? null : { zk, proof };
+  } catch {
+    return null;
+  }
 }
 
 function showWrongAccount(

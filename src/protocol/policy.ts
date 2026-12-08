@@ -59,7 +59,8 @@ export const POLL_SCHEDULE = [
 /** Pauses before each try of sending an answer to the relay; one entry per try. */
 export const RELAY_RETRY_DELAYS_MS = [0, 400, 1200] as const;
 
-export const MAX_BUNDLE_GZIP_BYTES = 65536;
+const MAX_BUNDLE_GZIP_KIB = 160;
+export const MAX_BUNDLE_GZIP_BYTES = MAX_BUNDLE_GZIP_KIB * BYTES_PER_KIB;
 
 /** Reasons a signer can send in a notice; the index is the wire code in the sealed plaintext. */
 export const SIGNER_NOTICE_REASONS = [

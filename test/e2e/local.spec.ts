@@ -10,6 +10,7 @@ import {
   chooseAnswerFile,
   createRequest,
   downloadAnswerFile,
+  PROVING_WAIT_MS,
   signerPage,
   submitCreateForm,
 } from "../support/flows";
@@ -42,7 +43,7 @@ test("a local request is answered over the people's own channel and no page call
     signerCalls = relayRequests(opened);
   });
   await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("handoff")).toBeVisible();
+  await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: PROVING_WAIT_MS });
   await chooseAnswerFile(page, await downloadAnswerFile(signer.page));
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed");
   expect([...requesterCalls, ...signerCalls]).toEqual([]);

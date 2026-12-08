@@ -22,7 +22,9 @@ export {
 } from "./challenge";
 export { nowSeconds } from "./clock";
 export {
+  compactSignature,
   personalSignDigest,
+  publicKeyOfSignature,
   recoverAddress,
   recoverAddressOfDigest,
   type SignatureProblem,

@@ -188,3 +188,13 @@ export async function loadZk(bytes: Uint8Array): Promise<Zk> {
     },
   };
 }
+
+/** Fetches and loads the module the page ships with; null when either step fails. */
+export async function fetchZk(): Promise<Zk | null> {
+  try {
+    const response = await fetch(ZK_MODULE_URL);
+    return response.ok ? await loadZk(new Uint8Array(await response.arrayBuffer())) : null;
+  } catch {
+    return null;
+  }
+}
