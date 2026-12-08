@@ -7,9 +7,9 @@ import { isRelayPath } from "../../src/local/server";
 import { LOCAL_FILE, LOCAL_OUT_DIR } from "../../vite.local.config";
 import { KEY_A } from "../support/fixtures";
 import {
-  chooseAnswerFile,
+  chooseReplyFile,
   createRequest,
-  downloadAnswerFile,
+  downloadReplyFile,
   signerPage,
   submitCreateForm,
   ZK_WAIT_MS,
@@ -44,29 +44,29 @@ test("a local request is answered over the people's own channel and no page call
   });
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
-  const file = await downloadAnswerFile(signer.page);
+  const file = await downloadReplyFile(signer.page);
   await expect(signer.page.getByTestId("receipt")).toContainText(
     `file of ${file.buffer.length.toLocaleString("en")} bytes`,
   );
-  await chooseAnswerFile(page, file);
+  await chooseReplyFile(page, file);
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
     timeout: ZK_WAIT_MS,
   });
   expect([...requesterCalls, ...signerCalls]).toEqual([]);
 });
 
-const UNUSABLE_ABOUT_REPLIES = [
+const UNUSABLE_ABOUT_RESPONSES = [
   {
     name: "a missing about path",
-    reply: { status: 404, json: { version: "1", sha256: APP_SHA256 } },
+    response: { status: 404, json: { version: "1", sha256: APP_SHA256 } },
   },
-  { name: "an empty hash", reply: { json: { version: "1", sha256: "" } } },
-  { name: "a version that is not text", reply: { json: { version: 1, sha256: APP_SHA256 } } },
+  { name: "an empty hash", response: { json: { version: "1", sha256: "" } } },
+  { name: "a version that is not text", response: { json: { version: 1, sha256: APP_SHA256 } } },
 ];
 
-for (const { name, reply } of UNUSABLE_ABOUT_REPLIES) {
+for (const { name, response } of UNUSABLE_ABOUT_RESPONSES) {
   test(`a local request still shares its link, without a hash, after ${name}`, async ({ page }) => {
-    await page.route(ABOUT_URL, (route) => route.fulfill(reply));
+    await page.route(ABOUT_URL, (route) => route.fulfill(response));
     await createRequest(page);
     await expect(page.getByTestId("share-text")).not.toContainText("SHA-256");
   });
@@ -120,7 +120,8 @@ test("a late hash from before going back and forward does not redraw the waiting
   await page.goForward();
   await expect(page.getByTestId("share-text")).toBeVisible();
   const dropZone = page.getByTestId("drop-zone");
-  await dropZone.evaluate((zone) => zone.setAttribute("data-drawn-before", "the late reply"));
+  const marker = { name: "data-drawn-before", value: "the late about response" };
+  await dropZone.evaluate((zone, { name, value }) => zone.setAttribute(name, value), marker);
   await release();
-  await expect(dropZone).toHaveAttribute("data-drawn-before", "the late reply");
+  await expect(dropZone).toHaveAttribute(marker.name, marker.value);
 });

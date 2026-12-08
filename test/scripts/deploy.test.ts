@@ -155,7 +155,7 @@ describe("deploy", () => {
     liveHeaders?: Record<string, string>;
   }) {
     const calls: Call[] = [];
-    const reply = (result: unknown, status = HTTP_OK) =>
+    const respond = (result: unknown, status = HTTP_OK) =>
       Response.json(
         { success: status < HTTP_ERROR_STATUS, errors: [{ message: "refused" }], result },
         { status },
@@ -171,20 +171,20 @@ describe("deploy", () => {
           : new Response("<p>", { headers: options.liveHeaders ?? { "X-Test": "one" } });
       }
       if (path.endsWith("/settings")) {
-        return options.existingWorker ? reply({}) : reply(null, NOT_FOUND);
+        return options.existingWorker ? respond({}) : respond(null, NOT_FOUND);
       }
       if (path.endsWith("/assets-upload-session")) {
         const { manifest } = JSON.parse(String(init.body));
         const hashes = Object.values<{ hash: string }>(manifest).map((entry) => entry.hash);
-        return reply({ jwt: UPLOAD_TOKEN, buckets: [options.askFor ?? hashes] });
+        return respond({ jwt: UPLOAD_TOKEN, buckets: [options.askFor ?? hashes] });
       }
       if (path.startsWith("/workers/assets/upload")) {
-        return reply(options.withoutCompletionToken ? {} : { jwt: COMPLETION_TOKEN });
+        return respond(options.withoutCompletionToken ? {} : { jwt: COMPLETION_TOKEN });
       }
       if (path === "/workers/subdomain") {
-        return reply({ subdomain: "team" });
+        return respond({ subdomain: "team" });
       }
-      return reply({});
+      return respond({});
     }) as unknown as typeof fetch;
     return { calls, fetchUrl };
   }

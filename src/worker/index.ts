@@ -1,15 +1,15 @@
 import { OCTET_STREAM_MEDIA_TYPE } from "../media-types";
 import { nowSeconds } from "../protocol/clock";
 import { fromHex, toHex } from "../protocol/hex";
-import { ANSWER_MAX_BYTES } from "../protocol/policy";
+import { REPLY_MAX_BYTES } from "../protocol/policy";
 import { requestIdOf } from "../protocol/seal";
 import { REQUEST_ID_BYTES, SHA256_BYTES } from "../protocol/wire";
 import {
   CLIENT_ADDRESS_HEADER,
-  type GetAnswersResponse,
   type GetNowResponse,
+  type GetRepliesResponse,
   NOW_PATH,
-  type PostAnswerResponse,
+  type PostReplyResponse,
   parseRelayPath,
   READ_TOKEN_HEADER,
   RELAY_STATUS,
@@ -29,7 +29,7 @@ function isHexOfLength(text: string, bytes: number): boolean {
   return decoded?.length === bytes && toHex(decoded) === text;
 }
 
-function reply(body: PostAnswerResponse | GetAnswersResponse | GetNowResponse, status: number) {
+function respond(body: PostReplyResponse | GetRepliesResponse | GetNowResponse, status: number) {
   return Response.json(body, { status, headers: PRIVATE_HEADERS });
 }
 
@@ -66,14 +66,14 @@ async function readBodyWithinLimit(request: Request, limit: number): Promise<Uin
   return body;
 }
 
-async function postAnswer(request: Request, env: Env, id: string, key: string): Promise<Response> {
+async function postReply(request: Request, env: Env, id: string, key: string): Promise<Response> {
   if (!isFromSameOrigin(request)) {
     return refuse(RELAY_STATUS.forbidden);
   }
   if (request.headers.get("Content-Type") !== OCTET_STREAM_MEDIA_TYPE) {
     return refuse(RELAY_STATUS.badRequest);
   }
-  const sealed = await readBodyWithinLimit(request, ANSWER_MAX_BYTES);
+  const sealed = await readBodyWithinLimit(request, REPLY_MAX_BYTES);
   if (sealed === null) {
     return refuse(RELAY_STATUS.tooLarge);
   }
@@ -83,7 +83,7 @@ async function postAnswer(request: Request, env: Env, id: string, key: string): 
   const stored = await env[MAILBOX_BINDING].getByName(id).post(sealed, key);
   switch (stored.outcome) {
     case "stored":
-      return reply({ receivedAt: stored.receivedAt }, RELAY_STATUS.created);
+      return respond({ receivedAt: stored.receivedAt }, RELAY_STATUS.created);
     case "full":
       return refuse(RELAY_STATUS.conflict);
     case "limited":
@@ -96,17 +96,17 @@ function holdsReadToken(request: Request, id: string): boolean {
   return token?.length === REQUEST_ID_BYTES && toHex(requestIdOf(token)) === id;
 }
 
-async function listAnswers(env: Env, id: string, key: string): Promise<Response> {
+async function listReplies(env: Env, id: string, key: string): Promise<Response> {
   const listed = await env[MAILBOX_BINDING].getByName(id).list(key);
   return listed.outcome === "limited"
     ? refuseLimited()
-    : reply({ answers: listed.answers, now: nowSeconds() }, RELAY_STATUS.ok);
+    : respond({ answers: listed.replies, now: nowSeconds() }, RELAY_STATUS.ok);
 }
 
-async function fetchAnswer(env: Env, id: string, digest: string, key: string): Promise<Response> {
-  const found = await env[MAILBOX_BINDING].getByName(id).answer(digest, key);
+async function fetchReply(env: Env, id: string, digest: string, key: string): Promise<Response> {
+  const found = await env[MAILBOX_BINDING].getByName(id).reply(digest, key);
   switch (found.outcome) {
-    case "answer":
+    case "reply":
       return new Response(found.sealed, {
         status: RELAY_STATUS.ok,
         headers: { ...PRIVATE_HEADERS, "Content-Type": OCTET_STREAM_MEDIA_TYPE },
@@ -121,9 +121,9 @@ async function fetchAnswer(env: Env, id: string, digest: string, key: string): P
 function mailboxRoute(request: Request, env: Env, id: string, key: string): Promise<Response> {
   switch (request.method) {
     case "POST":
-      return postAnswer(request, env, id, key);
+      return postReply(request, env, id, key);
     case "GET":
-      return listAnswers(env, id, key);
+      return listReplies(env, id, key);
     default:
       return Promise.resolve(refuse(RELAY_STATUS.methodNotAllowed));
   }
@@ -134,7 +134,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === NOW_PATH) {
       return request.method === "GET"
-        ? reply({ now: nowSeconds() }, RELAY_STATUS.ok)
+        ? respond({ now: nowSeconds() }, RELAY_STATUS.ok)
         : refuse(RELAY_STATUS.methodNotAllowed);
     }
     const route = parseRelayPath(pathname);
@@ -153,7 +153,7 @@ export default {
       return refuse(RELAY_STATUS.notFound);
     }
     return request.method === "GET"
-      ? fetchAnswer(env, id, digest, key)
+      ? fetchReply(env, id, digest, key)
       : refuse(RELAY_STATUS.methodNotAllowed);
   },
 };

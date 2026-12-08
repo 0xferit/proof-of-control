@@ -1,15 +1,13 @@
 import {
   ADDRESS_HEX_CHARS,
   type Address,
-  ANSWER_FILE_MAX_BYTES,
-  type AnswerFileProblem,
   type Challenge,
   type ChallengeInput,
   cleanText,
   compareAddresses,
   createChallenge,
-  decodeAnswerFile,
   decodeLink,
+  decodeReplyFile,
   encodeLink,
   extractCode,
   HEX_DIGITS_ONLY,
@@ -23,17 +21,19 @@ import {
   messageToSign,
   NAME_MAX_CHARS,
   nowSeconds,
-  openAnswer,
+  openReply,
   type ProofVerifier,
   parseAddress,
   REASON_MAX_CHARS,
+  REPLY_FILE_MAX_BYTES,
   REQUEST_ID_BYTES,
   REQUEST_ID_HEX_CHARS,
+  type ReplyFileProblem,
   readToken,
   type Site,
   toHex,
   type Verdict,
-  verifyAnswer,
+  verifyReply,
 } from "../protocol";
 import { fetchZk, type Zk } from "../zk";
 import { copy } from "./copy";
@@ -237,9 +237,19 @@ export function showCreatePage(root: HTMLElement): void {
   });
 
   const otherDevice = el("details", { class: "other-device" });
-  const privateField = field(copy.create.privateLinkLabel, "private-link", "");
+  const privateField = field(
+    copy.create.privateLinkLabel,
+    "private-link",
+    copy.create.privateLinkWarning,
+  );
   otherDevice.append(
     el("summary", {}, copy.create.otherDevice),
+    el("p", {}, copy.create.otherDeviceWhy),
+    el(
+      "ol",
+      { class: "explain" },
+      ...copy.create.otherDeviceSteps.map((step) => el("li", {}, step)),
+    ),
     privateField.wrapper,
     button(copy.create.openPrivate, () => {
       const code = extractCode(privateField.input.value);
@@ -327,36 +337,36 @@ export async function showRequestPage(root: HTMLElement): Promise<void> {
   );
 }
 
-/** Opens an answer file for this request and judges it; a message says why a file cannot be used. */
-export async function judgeAnswerFile(
+/** Opens a reply file for this request and judges it; a message says why a file cannot be used. */
+export async function judgeReplyFile(
   file: File,
   challenge: Challenge,
   secret: Uint8Array,
 ): Promise<{ verdict: Verdict } | { message: string }> {
   const observedAt = nowSeconds();
-  if (file.size > ANSWER_FILE_MAX_BYTES) {
-    return { message: copy.answerFile.damaged };
+  if (file.size > REPLY_FILE_MAX_BYTES) {
+    return { message: copy.replyFile.damaged };
   }
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
-    return { message: copy.answerFile.damaged };
+    return { message: copy.replyFile.damaged };
   }
-  const decoded = decodeAnswerFile(bytes, challenge.requestId);
+  const decoded = decodeReplyFile(bytes, challenge.requestId);
   if (!decoded.ok) {
-    return { message: ANSWER_FILE_MESSAGES[decoded.problem] };
+    return { message: REPLY_FILE_MESSAGES[decoded.problem] };
   }
   const verdict = await judgeEnvelope(decoded.value, challenge, secret, observedAt);
   return verdict === null ? { message: copy.waiting.cannotVerify } : { verdict };
 }
 
-const ANSWER_FILE_INPUT_ID = "answer-file";
+const REPLY_FILE_INPUT_ID = "reply-file";
 
-const ANSWER_FILE_MESSAGES: Record<AnswerFileProblem, string> = {
-  damaged: copy.answerFile.damaged,
-  "newer-version": copy.answerFile.newerVersion,
-  "other-request": copy.answerFile.otherRequest,
+const REPLY_FILE_MESSAGES: Record<ReplyFileProblem, string> = {
+  damaged: copy.replyFile.damaged,
+  "newer-version": copy.replyFile.newerVersion,
+  "other-request": copy.replyFile.otherRequest,
 };
 
 let zkLoading: Promise<Zk | null> | undefined;
@@ -368,19 +378,19 @@ async function judgeEnvelope(
   secret: Uint8Array,
   observedAt: number,
 ): Promise<Verdict | null> {
-  const opened = await openAnswer(envelope, challenge, secret);
+  const opened = await openReply(envelope, challenge, secret);
   if (!opened.ok) {
     return { kind: opened.problem === "newer-version" ? "newer-version" : "unreadable" };
   }
   const site = siteOfPage();
   if (opened.value.kind === "notice") {
-    return verifyAnswer(challenge, opened.value, site, observedAt, NOTICES_CARRY_NO_PROOF);
+    return verifyReply(challenge, opened.value, site, observedAt, NOTICES_CARRY_NO_PROOF);
   }
   zkLoading ??= fetchZk();
   const zk = await zkLoading;
   if (zk !== null) {
     try {
-      return verifyAnswer(challenge, opened.value, site, observedAt, zk.verify);
+      return verifyReply(challenge, opened.value, site, observedAt, zk.verify);
     } catch {}
   }
   zkLoading = undefined;
@@ -419,7 +429,7 @@ function compareBox(shown: Address): HTMLElement {
   return el("div", {}, input.wrapper, outcome);
 }
 
-/** Draws the verdict card for one answer. */
+/** Draws the verdict card for one reply. */
 export function renderVerdict(verdict: Verdict, challenge: Challenge): HTMLElement {
   const card = el("section", {
     class: `verdict ${verdict.kind}`,
@@ -559,7 +569,7 @@ function renderWaitingPage(
     }
     saveVerdict(idHex, verdict);
     result.replaceChildren(renderVerdict(verdict, challenge));
-    showAnswered();
+    showReplied();
   };
 
   const progress = el("div", {}, stages(copy.stages.requester, "reply"));
@@ -569,7 +579,7 @@ function renderWaitingPage(
     mode.kind === "local" ? copy.waiting.watchingLocal : copy.waiting.watching,
   );
   const sharing = el("details", { class: "sharing", open: "open" });
-  const showAnswered = (): void => {
+  const showReplied = (): void => {
     progress.replaceChildren(stages(copy.stages.requester, null));
     status.remove();
     sharing.removeAttribute("open");
@@ -583,19 +593,19 @@ function renderWaitingPage(
   const fileProblem = el("p", {
     class: "problem",
     role: "alert",
-    "data-testid": "answer-file-problem",
+    "data-testid": "reply-file-problem",
   });
   const fileInput = el("input", {
-    id: ANSWER_FILE_INPUT_ID,
+    id: REPLY_FILE_INPUT_ID,
     type: "file",
-    "data-testid": "answer-file-input",
+    "data-testid": "reply-file-input",
   });
   const checkFile = async (file: File | undefined): Promise<void> => {
     fileProblem.textContent = "";
     if (file === undefined) {
       return;
     }
-    const judged = await whileChecking(judgeAnswerFile(file, challenge, secret));
+    const judged = await whileChecking(judgeReplyFile(file, challenge, secret));
     if ("message" in judged) {
       fileProblem.textContent = judged.message;
       return;
@@ -610,7 +620,7 @@ function renderWaitingPage(
   const dropZone = el(
     "div",
     { class: "field drop-zone", "data-testid": "drop-zone" },
-    el("label", { for: ANSWER_FILE_INPUT_ID }, copy.waiting.fileLabel),
+    el("label", { for: REPLY_FILE_INPUT_ID }, copy.waiting.fileLabel),
     fileInput,
     fileProblem,
   );
@@ -660,6 +670,7 @@ function renderWaitingPage(
           "details",
           { class: "save" },
           el("summary", {}, copy.waiting.keepHeading),
+          el("p", {}, copy.waiting.keepHint),
           copyButton(copy.waiting.savePrivate, privateLink),
           el("p", { class: "hint" }, copy.waiting.saveWarning),
         ),
@@ -668,7 +679,7 @@ function renderWaitingPage(
   );
 
   if (stored !== null) {
-    showAnswered();
+    showReplied();
   }
   if (mode.kind === "local") {
     return;
@@ -677,10 +688,10 @@ function renderWaitingPage(
     requestIdHex: idHex,
     readToken: readToken(secret),
     isShown: () => result.isConnected,
-    onAnswers: async (fresh) => {
-      for (const answer of fresh) {
+    onReplies: async (fresh) => {
+      for (const reply of fresh) {
         const verdict = await whileChecking(
-          judgeEnvelope(answer.sealed, challenge, secret, answer.receivedAt),
+          judgeEnvelope(reply.sealed, challenge, secret, reply.receivedAt),
         );
         if (verdict === null) {
           checkerProblem.textContent = copy.waiting.cannotVerify;

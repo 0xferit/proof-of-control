@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OCTET_STREAM_MEDIA_TYPE } from "../../src/media-types";
 import { POLL_SCHEDULE } from "../../src/protocol/policy";
 import { REQUEST_ID_BYTES } from "../../src/protocol/wire";
-import { fetchAnswers, pollDelaySeconds, postAnswer } from "../../src/relay/client";
-import { answerPath, mailboxPath, RELAY_STATUS } from "../../src/relay/contract";
+import { fetchReplies, pollDelaySeconds, postReply } from "../../src/relay/client";
+import { mailboxPath, RELAY_STATUS, replyPath } from "../../src/relay/contract";
 
 const REQUEST_ID = "00".repeat(REQUEST_ID_BYTES);
 const TOKEN = new Uint8Array(REQUEST_ID_BYTES);
@@ -42,14 +42,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("postAnswer", () => {
+describe("postReply", () => {
   it("sends the sealed bytes as the body", async () => {
     const sealed = new Uint8Array([1, 2, 3]);
     const sent = fakeRelay({
       [mailboxPath(REQUEST_ID)]: () =>
         Response.json({ receivedAt: RECEIVED_AT }, { status: RELAY_STATUS.created }),
     });
-    expect(await postAnswer(REQUEST_ID, sealed)).toEqual({
+    expect(await postReply(REQUEST_ID, sealed)).toEqual({
       ok: true,
       value: { receivedAt: RECEIVED_AT },
     });
@@ -59,21 +59,21 @@ describe("postAnswer", () => {
   });
 });
 
-describe("fetchAnswers", () => {
-  it("fetches only the listed answers it does not already know", async () => {
+describe("fetchReplies", () => {
+  it("fetches only the listed replies it does not already know", async () => {
     const sent = fakeRelay({
       [mailboxPath(REQUEST_ID)]: listing("aa", "bb"),
-      [answerPath(REQUEST_ID, "aa")]: bytesOf("aa"),
-      [answerPath(REQUEST_ID, "bb")]: bytesOf("bb"),
+      [replyPath(REQUEST_ID, "aa")]: bytesOf("aa"),
+      [replyPath(REQUEST_ID, "bb")]: bytesOf("bb"),
     });
-    const fetched = await fetchAnswers(REQUEST_ID, TOKEN, new Set(["aa"]));
+    const fetched = await fetchReplies(REQUEST_ID, TOKEN, new Set(["aa"]));
     expect(fetched).toEqual({
       ok: true,
       value: [{ key: "bb", sealed: new TextEncoder().encode("bb"), receivedAt: RECEIVED_AT }],
     });
     expect(sent.map(({ path }) => path)).toEqual([
       mailboxPath(REQUEST_ID),
-      answerPath(REQUEST_ID, "bb"),
+      replyPath(REQUEST_ID, "bb"),
     ]);
   });
 
@@ -88,29 +88,29 @@ describe("fetchAnswers", () => {
           now: RECEIVED_AT,
         }),
     });
-    expect(await fetchAnswers(REQUEST_ID, TOKEN, new Set())).toEqual({ ok: true, value: [] });
+    expect(await fetchReplies(REQUEST_ID, TOKEN, new Set())).toEqual({ ok: true, value: [] });
     expect(sent.map(({ path }) => path)).toEqual([mailboxPath(REQUEST_ID)]);
   });
 
-  it("fetches each listed answer once across two polls", async () => {
+  it("fetches each listed reply once across two polls", async () => {
     const sent = fakeRelay({
       [mailboxPath(REQUEST_ID)]: listing("aa"),
-      [answerPath(REQUEST_ID, "aa")]: bytesOf("aa"),
+      [replyPath(REQUEST_ID, "aa")]: bytesOf("aa"),
     });
     const known = new Set<string>();
     for (let poll = 0; poll < POLLS; poll += 1) {
-      const fetched = await fetchAnswers(REQUEST_ID, TOKEN, known);
-      for (const answer of fetched.ok ? fetched.value : []) {
-        known.add(answer.key);
+      const fetched = await fetchReplies(REQUEST_ID, TOKEN, known);
+      for (const reply of fetched.ok ? fetched.value : []) {
+        known.add(reply.key);
       }
     }
-    expect(sent.filter(({ path }) => path === answerPath(REQUEST_ID, "aa"))).toHaveLength(1);
+    expect(sent.filter(({ path }) => path === replyPath(REQUEST_ID, "aa"))).toHaveLength(1);
   });
-  it("fetches an answer again on the next poll after its download failed", async () => {
+  it("fetches a reply again on the next poll after its download failed", async () => {
     let downloads = 0;
     fakeRelay({
       [mailboxPath(REQUEST_ID)]: listing("aa"),
-      [answerPath(REQUEST_ID, "aa")]: () => {
+      [replyPath(REQUEST_ID, "aa")]: () => {
         downloads += 1;
         return downloads === 1
           ? new Response(null, { status: RELAY_STATUS.tooManyRequests })
@@ -118,9 +118,9 @@ describe("fetchAnswers", () => {
       },
     });
     const known = new Set<string>();
-    const first = await fetchAnswers(REQUEST_ID, TOKEN, known);
+    const first = await fetchReplies(REQUEST_ID, TOKEN, known);
     expect(first).toEqual({ ok: true, value: [] });
-    const second = await fetchAnswers(REQUEST_ID, TOKEN, known);
+    const second = await fetchReplies(REQUEST_ID, TOKEN, known);
     expect(second.ok && second.value.map(({ key }) => key)).toEqual(["aa"]);
   });
 });

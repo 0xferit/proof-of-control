@@ -4,14 +4,6 @@ export {
   compareAddresses,
   parseAddress,
 } from "./address";
-export {
-  ANSWER_FILE_EXTENSION,
-  ANSWER_FILE_MAX_BYTES,
-  type AnswerFileProblem,
-  answerFileName,
-  decodeAnswerFile,
-  encodeAnswerFile,
-} from "./answer-file";
 export { decodeBase58, encodeBase58 } from "./base58";
 export { containsBytes, proofFreeOf } from "./bytes";
 export {
@@ -49,14 +41,22 @@ export {
   type LinkProblem,
 } from "./links";
 export * from "./policy";
+export {
+  decodeReplyFile,
+  encodeReplyFile,
+  REPLY_FILE_EXTENSION,
+  REPLY_FILE_MAX_BYTES,
+  type ReplyFileProblem,
+  replyFileName,
+} from "./reply-file";
 export * from "./result";
 export {
   type OpenProblem,
-  openAnswer,
+  openReply,
   readToken,
   requestIdOf,
   requestIdOfSecret,
-  sealAnswer,
+  sealReply,
 } from "./seal";
 export {
   isLocalSite,
@@ -68,5 +68,5 @@ export {
 export { headline, messageToSign } from "./siwe";
 export { cleanText, type TextField, type TextProblem } from "./text";
 export type * from "./types";
-export { isConclusive, verifyAnswer } from "./verify";
+export { isConclusive, verifyReply } from "./verify";
 export * from "./wire";

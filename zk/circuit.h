@@ -26,7 +26,7 @@ constexpr uint8_t kKeccakFirstPad = 0x01;
 constexpr uint8_t kKeccakLastPad = 0x80;
 
 /**
- * The statement of an answer, over the secp256k1 base field: the public key (x, y) produced a
+ * The statement of a proof, over the secp256k1 base field: the public key (x, y) produced a
  * valid ECDSA signature over `digest`, and the last 20 bytes of keccak256(x || y) are `address`.
  * Only `digest` and `address` are public inputs; the key, the signature and every intermediate
  * value are private.

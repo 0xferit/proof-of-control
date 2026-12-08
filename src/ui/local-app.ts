@@ -12,12 +12,12 @@ function isLocalAbout(value: unknown): value is LocalAbout {
   );
 }
 
-/** The local app's version and SHA-256 (in hex), or null when it gives no usable reply. */
+/** The local app's version and SHA-256 (in hex), or null when it gives no usable response. */
 export async function fetchLocalAbout(): Promise<LocalAbout | null> {
   try {
-    const reply = await fetch(LOCAL_ABOUT_PATH);
-    const body: unknown = await reply.json();
-    return reply.ok && isLocalAbout(body) ? body : null;
+    const response = await fetch(LOCAL_ABOUT_PATH);
+    const body: unknown = await response.json();
+    return response.ok && isLocalAbout(body) ? body : null;
   } catch {
     return null;
   }

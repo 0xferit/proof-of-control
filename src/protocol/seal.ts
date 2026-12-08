@@ -3,13 +3,13 @@ import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { toChecksumAddress } from "./evm";
 import { fromHex } from "./hex";
-import { ANSWER_MAX_BYTES, PROOF_NAMESPACE, SIGNER_NOTICE_REASONS } from "./policy";
+import { PROOF_NAMESPACE, REPLY_MAX_BYTES, SIGNER_NOTICE_REASONS } from "./policy";
 import { fail, ok, type Result } from "./result";
 import type { Challenge, Plaintext } from "./types";
 import { ADDRESS_BYTES, INVALID_VERSION, KEY_BYTES, REQUEST_ID_BYTES } from "./wire";
 
 const READ_TOKEN_DOMAIN = "wallet-proof read v1";
-const ANSWER_DOMAIN = "wallet-proof answer v1";
+const REPLY_DOMAIN = "wallet-proof answer v1";
 const IV_BYTES = 12;
 const CHAIN_ID_BYTES = BigUint64Array.BYTES_PER_ELEMENT;
 const PLAINTEXT_VERSION = 2;
@@ -71,13 +71,13 @@ export function requestIdOfSecret(secret: Uint8Array): Uint8Array {
   return requestIdOf(readToken(secret));
 }
 
-function answerKey(
+function replyKey(
   shared: Uint8Array,
   requestId: Uint8Array,
   ephemeral: Uint8Array,
   requester: Uint8Array,
 ) {
-  const info = concat(textEncoder.encode(ANSWER_DOMAIN), ephemeral, requester);
+  const info = concat(textEncoder.encode(REPLY_DOMAIN), ephemeral, requester);
   return hkdf(sha256, shared, requestId, info, KEY_BYTES);
 }
 
@@ -140,26 +140,26 @@ async function aesKey(raw: Uint8Array, usage: "encrypt" | "decrypt"): Promise<Cr
 }
 
 /**
- * Encrypts an answer to the requester's public key with a fresh one-time key of the signer.
- * Throws for an empty proof and when the sealed answer would be larger than `ANSWER_MAX_BYTES`.
+ * Encrypts a reply to the requester's public key with a fresh one-time key of the signer.
+ * Throws for an empty proof and when the sealed reply would be larger than `REPLY_MAX_BYTES`.
  */
-export async function sealAnswer(challenge: Challenge, plaintext: Plaintext): Promise<Uint8Array> {
+export async function sealReply(challenge: Challenge, plaintext: Plaintext): Promise<Uint8Array> {
   if (plaintext.kind === "proof" && plaintext.proof.length < MIN_PROOF_BYTES) {
-    throw new Error("an answer needs a proof");
+    throw new Error("a reply needs a proof");
   }
   const sealed = await sealBytes(challenge, encodePlaintext(plaintext));
-  if (sealed.length > ANSWER_MAX_BYTES) {
-    throw new Error(`a sealed answer of ${sealed.length} bytes exceeds ${ANSWER_MAX_BYTES}`);
+  if (sealed.length > REPLY_MAX_BYTES) {
+    throw new Error(`a sealed reply of ${sealed.length} bytes exceeds ${REPLY_MAX_BYTES}`);
   }
   return sealed;
 }
 
-/** Encrypts already encoded plaintext bytes; `sealAnswer` is the way to seal an answer. */
+/** Encrypts already encoded plaintext bytes; `sealReply` is the way to seal a reply. */
 export async function sealBytes(challenge: Challenge, encoded: Uint8Array): Promise<Uint8Array> {
   const ephemeralSecret = generateSecret();
   const ephemeralPublic = publicKeyOf(ephemeralSecret);
   const shared = x25519.getSharedSecret(ephemeralSecret, challenge.requesterKey);
-  const key = answerKey(shared, challenge.requestId, ephemeralPublic, challenge.requesterKey);
+  const key = replyKey(shared, challenge.requestId, ephemeralPublic, challenge.requesterKey);
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ciphertext = new Uint8Array(
     await crypto.subtle.encrypt(
@@ -175,8 +175,8 @@ export async function sealBytes(challenge: Challenge, encoded: Uint8Array): Prom
   return sealed;
 }
 
-/** Decrypts and parses a sealed answer with the requester secret. */
-export async function openAnswer(
+/** Decrypts and parses a sealed reply with the requester secret. */
+export async function openReply(
   sealed: Uint8Array,
   challenge: Challenge,
   secret: Uint8Array,
@@ -189,7 +189,7 @@ export async function openAnswer(
   }
   try {
     const shared = x25519.getSharedSecret(secret, ephemeralPublic);
-    const key = answerKey(shared, challenge.requestId, ephemeralPublic, challenge.requesterKey);
+    const key = replyKey(shared, challenge.requestId, ephemeralPublic, challenge.requesterKey);
     const opened = await crypto.subtle.decrypt(
       { name: AES_GCM, iv },
       await aesKey(key, "decrypt"),

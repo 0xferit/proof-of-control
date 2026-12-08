@@ -5,7 +5,7 @@ Ask someone to prove they control a wallet. They sign a short text with their ow
 ## How it works
 
 1. **You** open the site, enter your name, why you are asking and, ideally, the wallet address you expect. You get a link to send.
-2. **They** open the link on a computer, press Continue and approve a signing request in their wallet. Their page proves the signature and sends you that proof instead of the signature; if that fails they get an answer file to send back.
+2. **They** open the link on a computer, press Continue and approve a signing request in their wallet. Their page proves the signature and sends you that proof instead of the signature; if that fails they get a reply file to send back.
 3. **You** see the reply arrive on your waiting page, or choose or drop the reply file if the relay was unreachable. The page checks the proof and says "Signed by the wallet you asked about" with the full address, or explains what went wrong. If you did not name a wallet, it shows the address they used, without a check mark, and offers a box to compare it with the one you expected.
 
 There is no account. The reply is sealed so only you can read it; a small relay holds the sealed bytes, their digest and arrival times for a limited time and counts requests per address in memory; nothing else is stored outside your browsers.
@@ -28,7 +28,7 @@ npm run verify     # typecheck, lint, tests, build, browser tests, dependency ch
 
 ## Local mode
 
-For a request that no website, relay or Cloudflare can see, both people run the local app: one file that serves this same site on `http://127.0.0.1:38547` and never uses the relay. The request link and the answer file travel over whatever chat the two people already use. Desktop only.
+For a request that no website, relay or Cloudflare can see, both people run the local app: one file that serves this same site on `http://127.0.0.1:38547` and never uses the relay. The request link and the reply file travel over whatever chat the two people already use. Desktop only.
 
 1. Install Node 22.18 or later and download `wallet-proof-local.mjs` from the [releases](https://github.com/0xferit/proof-of-control/releases).
 2. Check it: `shasum -a 256 wallet-proof-local.mjs` must match the release notes and, for a signer, the hash in the requester's message. Or rebuild it from the release's tag (`git checkout v<version>`, then `npm ci && npm run build`); that build gives the same file and hash.
@@ -40,7 +40,7 @@ Runtime dependencies are `@noble/curves` and `@noble/hashes` only. The proof cir
 
 ## Deploy
 
-One Cloudflare Worker named `wallet-proof` serves the site and the relay, so it lives at `https://wallet-proof.<account subdomain>.workers.dev` until a custom domain is chosen. `scripts/deploy.mjs` uploads it through the Cloudflare API (no `wrangler`) and fails unless the live site answers with the relay clock and every header of `public/_headers`.
+One Cloudflare Worker named `wallet-proof` serves the site and the relay, so it lives at `https://wallet-proof.<account subdomain>.workers.dev` until a custom domain is chosen. `scripts/deploy.mjs` uploads it through the Cloudflare API (no `wrangler`) and fails unless the live site replies with the relay clock and every header of `public/_headers`.
 
 One-time setup:
 
