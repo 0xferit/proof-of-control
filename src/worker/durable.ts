@@ -1,26 +1,20 @@
 import { DurableObject } from "cloudflare:workers";
 import { nowSeconds } from "../protocol/clock";
 import { toHex } from "../protocol/hex";
+import { MILLISECONDS_PER_SECOND, READS_PER_MINUTE, WRITES_PER_MINUTE } from "../protocol/policy";
+import type { ListedReply } from "../relay/contract";
 import {
-  MAILBOX_MAX_REPLIES,
-  MILLISECONDS_PER_SECOND,
-  READS_PER_MINUTE,
-  WRITES_PER_MINUTE,
-} from "../protocol/policy";
-import type { ListedReply, PostReplyResponse } from "../relay/contract";
-import {
-  freshRateState,
-  isStorageFull,
-  type RateState,
-  retentionCutoff,
-  retentionDeadline,
-  takeToken,
-} from "./rules";
+  listReplies,
+  migrateRepliesTable,
+  nextDeletionAt,
+  purgeExpired,
+  readReply,
+  type StoreOutcome,
+  storeReply,
+} from "./replies";
+import { freshRateState, type RateState, takeToken } from "./rules";
 
-export type PostOutcome =
-  | ({ outcome: "stored" } & PostReplyResponse)
-  | { outcome: "full" }
-  | { outcome: "limited" };
+export type PostOutcome = StoreOutcome | { outcome: "limited" };
 
 export type ListOutcome = { outcome: "replies"; replies: ListedReply[] } | { outcome: "limited" };
 
@@ -30,7 +24,6 @@ export type ReplyOutcome =
   | { outcome: "limited" };
 
 const SHA_256 = "SHA-256";
-const REPLIES_TABLE = "sealed_answers";
 
 async function digestOf(sealed: Uint8Array): Promise<string> {
   return toHex(new Uint8Array(await crypto.subtle.digest(SHA_256, sealed.slice())));
@@ -48,16 +41,7 @@ export class Mailbox extends DurableObject {
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => {
-      ctx.storage.sql.exec("DROP TABLE IF EXISTS answers");
-      ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS ${REPLIES_TABLE} (
-          digest TEXT PRIMARY KEY,
-          sealed BLOB NOT NULL,
-          receivedAt INTEGER NOT NULL
-        )
-      `);
-    });
+    ctx.blockConcurrencyWhile(async () => migrateRepliesTable(ctx.storage.sql));
   }
 
   /**
@@ -69,49 +53,20 @@ export class Mailbox extends DurableObject {
     if (!this.allow(this.writeRates, rateKey, WRITES_PER_MINUTE, now)) {
       return { outcome: "limited" };
     }
-    this.purgeExpired(now);
     const sql = this.ctx.storage.sql;
-    const digest = await digestOf(sealed);
-    const existing = sql
-      .exec<PostReplyResponse>(`SELECT receivedAt FROM ${REPLIES_TABLE} WHERE digest = ?`, digest)
-      .toArray()[0];
-    if (existing !== undefined) {
-      return { outcome: "stored", receivedAt: existing.receivedAt };
+    purgeExpired(sql, now);
+    const stored = storeReply(sql, await digestOf(sealed), sealed, now);
+    if (stored.outcome === "stored") {
+      await this.scheduleDeletion();
     }
-    const { count } = sql
-      .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM ${REPLIES_TABLE}`)
-      .one();
-    if (count >= MAILBOX_MAX_REPLIES) {
-      return { outcome: "full" };
-    }
-    try {
-      sql.exec(
-        `INSERT INTO ${REPLIES_TABLE} (digest, sealed, receivedAt) VALUES (?, ?, ?)`,
-        digest,
-        sealed.slice().buffer,
-        now,
-      );
-    } catch (error) {
-      if (isStorageFull(error)) {
-        return { outcome: "full" };
-      }
-      throw error;
-    }
-    await this.scheduleDeletion();
-    return { outcome: "stored", receivedAt: now };
+    return stored;
   }
 
   /** The digest, size and arrival time of every unexpired reply, oldest first. */
   list(rateKey: string): ListOutcome {
-    if (!this.startRead(rateKey)) {
-      return { outcome: "limited" };
-    }
-    const replies = this.ctx.storage.sql
-      .exec<ListedReply>(
-        `SELECT digest, length(sealed) AS size, receivedAt FROM ${REPLIES_TABLE} ORDER BY receivedAt, rowid`,
-      )
-      .toArray();
-    return { outcome: "replies", replies };
+    return this.startRead(rateKey)
+      ? { outcome: "replies", replies: listReplies(this.ctx.storage.sql) }
+      : { outcome: "limited" };
   }
 
   /** The sealed bytes of the unexpired reply with this digest. */
@@ -119,16 +74,12 @@ export class Mailbox extends DurableObject {
     if (!this.startRead(rateKey)) {
       return { outcome: "limited" };
     }
-    const row = this.ctx.storage.sql
-      .exec<{ sealed: ArrayBuffer }>(`SELECT sealed FROM ${REPLIES_TABLE} WHERE digest = ?`, digest)
-      .toArray()[0];
-    return row === undefined
-      ? { outcome: "missing" }
-      : { outcome: "reply", sealed: new Uint8Array(row.sealed) };
+    const sealed = readReply(this.ctx.storage.sql, digest);
+    return sealed === null ? { outcome: "missing" } : { outcome: "reply", sealed };
   }
 
   override async alarm(): Promise<void> {
-    this.purgeExpired(nowSeconds());
+    purgeExpired(this.ctx.storage.sql, nowSeconds());
     await this.scheduleDeletion();
   }
 
@@ -137,7 +88,7 @@ export class Mailbox extends DurableObject {
     if (!this.allow(this.readRates, rateKey, READS_PER_MINUTE, now)) {
       return false;
     }
-    this.purgeExpired(now);
+    purgeExpired(this.ctx.storage.sql, now);
     return true;
   }
 
@@ -152,21 +103,12 @@ export class Mailbox extends DurableObject {
     return taken.allowed;
   }
 
-  private purgeExpired(now: number): void {
-    this.ctx.storage.sql.exec(
-      `DELETE FROM ${REPLIES_TABLE} WHERE receivedAt <= ?`,
-      retentionCutoff(now),
-    );
-  }
-
   private async scheduleDeletion(): Promise<void> {
-    const { oldest } = this.ctx.storage.sql
-      .exec<{ oldest: number | null }>(`SELECT MIN(receivedAt) AS oldest FROM ${REPLIES_TABLE}`)
-      .one();
-    if (oldest === null) {
+    const dueAt = nextDeletionAt(this.ctx.storage.sql);
+    if (dueAt === null) {
       await this.ctx.storage.deleteAlarm();
     } else {
-      await this.ctx.storage.setAlarm(retentionDeadline(oldest) * MILLISECONDS_PER_SECOND);
+      await this.ctx.storage.setAlarm(dueAt * MILLISECONDS_PER_SECOND);
     }
   }
 }
