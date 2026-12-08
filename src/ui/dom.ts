@@ -1,9 +1,9 @@
-import { HEX_PREFIX, isLocalSite, type Site, SOURCE_REPOSITORY } from "../protocol";
+import { HEX_PREFIX, type Site } from "../protocol";
 import { copy } from "./copy";
 
 export type Child = Node | string | false | null | undefined;
 
-export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const CHECK_PATH_UNITS = "1";
 const COPIED_FEEDBACK_MS = 2000;
 
@@ -25,6 +25,20 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** Builds an SVG element with attributes and children. */
+export function svg<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attributes: Record<string, string | number> = {},
+  ...children: (Node | string)[]
+): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVG_NAMESPACE, tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    node.setAttribute(name, String(value));
+  }
+  node.append(...children);
+  return node;
+}
+
 /** A button that runs `onClick` and can be switched off while work is in flight. */
 export function button(
   label: string,
@@ -39,48 +53,6 @@ export function button(
 /** The site the page is served from, which the signed text names. */
 export function siteOfPage(): Site {
   return { host: location.host, origin: location.origin };
-}
-
-function howItWorks(): HTMLDialogElement {
-  const dialog = el("dialog", { class: "how", "data-testid": "how" });
-  dialog.append(
-    el(
-      "header",
-      {},
-      el("h2", {}, copy.how.title),
-      button(copy.how.close, () => dialog.close(), { class: "secondary" }),
-    ),
-    el("p", {}, copy.how.lead),
-    el(
-      "ol",
-      {},
-      ...copy.how
-        .steps(isLocalSite(siteOfPage()))
-        .map((step) => el("li", {}, el("strong", {}, step.name), el("p", {}, step.detail))),
-    ),
-    el("p", {}, copy.how.limits),
-    el("a", { href: SOURCE_REPOSITORY, rel: "noreferrer" }, copy.how.source),
-  );
-  return dialog;
-}
-
-/** Replaces the page content with the shared header and the given children. */
-export function showPage(root: HTMLElement, ...children: Child[]): void {
-  const how = howItWorks();
-  root.replaceChildren(
-    el(
-      "main",
-      { class: "page" },
-      el(
-        "p",
-        { class: "brand" },
-        copy.brand,
-        button(copy.how.open, () => how.showModal(), { class: "link", "data-testid": "how-open" }),
-      ),
-      ...children,
-      how,
-    ),
-  );
 }
 
 /** The stages of a flow in their order. */
@@ -210,16 +182,13 @@ export function field(
 
 /** A small round check mark drawn as SVG. */
 export function checkIcon(): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NAMESPACE, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("class", "check");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(SVG_NAMESPACE, "path");
-  path.setAttribute("d", "M5 13l4 4L19 7");
-  path.setAttribute("pathLength", CHECK_PATH_UNITS);
-  svg.style.setProperty("--whole-path", CHECK_PATH_UNITS);
-  svg.append(path);
-  return svg;
+  const icon = svg(
+    "svg",
+    { viewBox: "0 0 24 24", class: "check", "aria-hidden": "true" },
+    svg("path", { d: "M5 13l4 4L19 7", pathLength: CHECK_PATH_UNITS }),
+  );
+  icon.style.setProperty("--whole-path", CHECK_PATH_UNITS);
+  return icon;
 }
 
 const ADDRESS_GROUP_SIZE = 4;

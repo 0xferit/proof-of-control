@@ -44,13 +44,13 @@ import {
   el,
   field,
   redacted,
-  showPage,
   siteOfPage,
   split,
   stages,
 } from "./dom";
 import { fetchLocalAbout } from "./local-app";
 import { watchMailbox } from "./mailbox-watch";
+import { showPage } from "./page";
 import { fragmentOf, ROUTES, withFragment } from "./routes";
 import {
   loadPrivateCode,

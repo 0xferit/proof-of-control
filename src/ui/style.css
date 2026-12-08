@@ -624,9 +624,10 @@ summary {
 
 .how {
   --clearance: 2rem;
-  max-width: min(46rem, calc(100% - var(--clearance)));
+  --diagram-width: 24rem;
+  max-width: min(64rem, calc(100% - var(--clearance)));
   max-height: calc(100% - var(--clearance));
-  padding: 1.25rem 1.5rem;
+  padding: 1rem 1.5rem 0.5rem;
   font-size: 0.95rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -655,7 +656,53 @@ summary {
 }
 
 .how ol {
+  margin: 0;
   padding-left: 1.4rem;
+}
+
+.how-diagram {
+  display: block;
+  width: 100%;
+  max-width: var(--diagram-width);
+  margin: 0 auto 1rem;
+  font: 12.5px var(--sans);
+  fill: var(--muted);
+}
+
+.how-diagram .rail {
+  stroke: var(--line);
+  stroke-dasharray: 3 4;
+}
+
+.how-diagram .lane {
+  font-weight: 650;
+  fill: var(--fg);
+}
+
+.how-diagram .aside {
+  font-size: 11px;
+  font-style: italic;
+}
+
+.how-diagram .flow {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.how-diagram .flow-head,
+.how-diagram .marker {
+  fill: var(--accent);
+}
+
+.how-diagram .number {
+  font-weight: 650;
+  fill: var(--accent-fg);
+}
+
+.how-diagram .carrier {
+  fill: var(--card);
+  stroke: var(--accent);
+  stroke-width: 1.5;
 }
 
 .how li p {
@@ -664,6 +711,17 @@ summary {
 }
 
 @media (min-width: 62rem) {
+  .how-body {
+    display: grid;
+    grid-template-columns: var(--diagram-width) 1fr;
+    gap: 2rem;
+    align-items: center;
+  }
+
+  .how-diagram {
+    margin-bottom: 0;
+  }
+
   .page:has(.split) {
     max-width: 68rem;
   }

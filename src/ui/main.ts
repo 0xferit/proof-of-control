@@ -1,5 +1,6 @@
 import { copy } from "./copy";
-import { el, showPage } from "./dom";
+import { el } from "./dom";
+import { showPage } from "./page";
 import { showCreatePage, showRequestPage } from "./requester";
 import { ROUTES } from "./routes";
 import { showSignerPage } from "./signer";
