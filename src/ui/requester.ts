@@ -1,5 +1,4 @@
 import {
-  ADDRESS_HEX_CHARS,
   type Address,
   type Challenge,
   type ChallengeInput,
@@ -11,14 +10,13 @@ import {
   encodeLink,
   extractCode,
   HEX_DIGITS_ONLY,
-  HEX_PREFIX,
   isLocalSite,
   KEY_BYTES,
   LIFETIME_SECONDS,
   type LifetimeCode,
   LOCAL_APP_RELEASES,
   MILLISECONDS_PER_SECOND,
-  messageToSign,
+  messageSample,
   NAME_MAX_CHARS,
   nowSeconds,
   openReply,
@@ -61,7 +59,6 @@ import {
   storageIsAvailable,
 } from "./store";
 
-const ZERO_ADDRESS = `${HEX_PREFIX}${"0".repeat(ADDRESS_HEX_CHARS)}` as Address;
 const DEFAULT_LIFETIME: LifetimeCode = 2;
 const RAW_INPUT_LENGTH_FACTOR = 2;
 const PREVIEW_CHAIN_ID = 1;
@@ -199,15 +196,11 @@ export function showCreatePage(root: HTMLElement): void {
       name: controls.name.value,
       reason: controls.reason.value,
     };
-    const sample = messageToSign(
+    preview.textContent = messageSample(
       shown,
-      { address: shown.expected ?? ZERO_ADDRESS, chainId: PREVIEW_CHAIN_ID },
+      { address: shown.expected ?? copy.create.previewAddress, chainId: PREVIEW_CHAIN_ID },
       siteOfPage(),
     );
-    preview.textContent =
-      shown.expected === null
-        ? sample.replace(`\n${ZERO_ADDRESS}\n`, `\n${copy.create.previewAddress}\n`)
-        : sample;
   };
 
   for (const control of [name.input, reason.input, wallet.input, unknown, lifetime]) {
