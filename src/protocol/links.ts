@@ -148,7 +148,7 @@ function tableCodec<Value extends object>(table: FieldTable<Value>): FieldCodec<
 const challengeCodec = tableCodec<Challenge>({
   createdAt: secondsField,
   lifetime: lifetimeField,
-  requesterKey: fixedField(KEY_BYTES),
+  verifierKey: fixedField(KEY_BYTES),
   requestId: fixedField(REQUEST_ID_BYTES),
   expected: walletField,
   name: textField("name"),
@@ -206,7 +206,7 @@ function readLink(tag: number, reader: Reader): Link {
   } as Link;
   if (
     link.type === "private" &&
-    (toHex(publicKeyOf(link.secret)) !== toHex(link.challenge.requesterKey) ||
+    (toHex(publicKeyOf(link.secret)) !== toHex(link.challenge.verifierKey) ||
       toHex(requestIdOfSecret(link.secret)) !== toHex(link.challenge.requestId))
   ) {
     throw new RangeError("private link does not match its secret");

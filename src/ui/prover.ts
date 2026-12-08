@@ -58,7 +58,7 @@ import {
   stages,
 } from "./dom";
 import { showPage } from "./page";
-import { formatWhen } from "./requester";
+import { formatWhen } from "./verifier";
 
 const COINBASE_RDNS = "com.coinbase.wallet";
 const SHORT_ADDRESS_EDGE = 4;
@@ -118,9 +118,9 @@ async function requestClock(site: Site): Promise<() => number> {
   return () => Math.floor(relay.value + secondsSince());
 }
 
-let signerPageVisits = 0;
+let proverPageVisits = 0;
 
-export async function showSignerPage(root: HTMLElement): Promise<void> {
+export async function showProverPage(root: HTMLElement): Promise<void> {
   const code = extractCode(location.hash);
   const link = code === null ? null : decodeLink(code);
   if (link === null || !link.ok || link.value.type !== "challenge") {
@@ -129,12 +129,12 @@ export async function showSignerPage(root: HTMLElement): Promise<void> {
   }
   const { challenge } = link.value;
   const site = siteOfPage();
-  signerPageVisits += 1;
-  const thisVisit = signerPageVisits;
+  proverPageVisits += 1;
+  const thisVisit = proverPageVisits;
   const opened = location.href;
   showPage(root);
   const now = await requestClock(site);
-  if (signerPageVisits !== thisVisit || location.href !== opened) {
+  if (proverPageVisits !== thisVisit || location.href !== opened) {
     return;
   }
   const freshness = checkFreshness(challenge, now());
@@ -237,7 +237,7 @@ function showIntro(session: Session): void {
         el(
           "ol",
           { class: "explain" },
-          ...stageNames(copy.stages.signer).map((stage) => el("li", {}, copy.sign.steps[stage])),
+          ...stageNames(copy.stages.prover).map((stage) => el("li", {}, copy.sign.steps[stage])),
         ),
         disclosure(challenge.name, false),
         el("p", { class: "hint" }, copy.sign.theyLearn),
@@ -348,7 +348,7 @@ async function continueWithAccount(
   const text = messageToSign(challenge, { address, chainId }, session.site);
   showPage(
     session.root,
-    stages(copy.stages.signer, "sign"),
+    stages(copy.stages.prover, "sign"),
     el("h1", {}, copy.sign.waitingForWallet),
     el(
       "p",
@@ -375,8 +375,8 @@ async function continueWithAccount(
     showProblem(session, copy.sign.smartWallet, "smart-wallet");
     return;
   }
-  const signer = recoverAddress(text, signature);
-  if (!signer.ok || signer.value !== address) {
+  const recovered = recoverAddress(text, signature);
+  if (!recovered.ok || recovered.value !== address) {
     session.mismatches += 1;
     showProblem(
       session,
@@ -433,7 +433,7 @@ async function proveSignature(
 ): Promise<{ zk: Zk; proof: Uint8Array } | null> {
   showPage(
     session.root,
-    stages(copy.stages.signer, "prepare"),
+    stages(copy.stages.prover, "prepare"),
     el("h1", { "data-testid": "preparing-proof" }, copy.sign.preparingProof),
     el("div", { class: "working", role: "progressbar" }),
   );
@@ -592,7 +592,7 @@ function showDone(
   const { challenge } = session;
   showPage(
     session.root,
-    plaintext.kind === "proof" && stages(copy.stages.signer, null),
+    plaintext.kind === "proof" && stages(copy.stages.prover, null),
     el(
       "h1",
       { class: "sealed", "data-testid": "done" },
@@ -642,7 +642,7 @@ function showHandoff(session: Session, file: File, isNote: boolean, disconnected
   const canShareFile = navigator.canShare?.(shared) === true;
   showPage(
     session.root,
-    !isNote && stages(copy.stages.signer, "send"),
+    !isNote && stages(copy.stages.prover, "send"),
     el("h1", { "data-testid": "handoff" }, copy.sign.handoffTitle(challenge.name)),
     isNote && el("p", {}, copy.sign.noteReady),
     el("p", {}, copy.sign.handoffHint),

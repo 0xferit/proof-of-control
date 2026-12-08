@@ -59,12 +59,12 @@ const addressProblems: Record<AddressProblem, string> = {
 const COPY_PRIVATE_LINK = "Copy my private link";
 const PRIVATE_LINK_WARNING =
   "Keep this link to yourself: anyone who has it can read the reply. Do not send it to the wallet owner.";
-const SIGNER_STAGES = { connect: "Connect", sign: "Sign", prepare: "Prepare", send: "Send" };
-type SignerStage = keyof typeof SIGNER_STAGES;
+const PROVER_STAGES = { connect: "Connect", sign: "Sign", prepare: "Prepare", send: "Send" };
+type ProverStage = keyof typeof PROVER_STAGES;
 
 const HOW_PEOPLE = {
-  requester: { name: "Verifier", role: "asks for the proof" },
-  signer: { name: "Prover", role: "controls the wallet" },
+  verifier: { name: "Verifier", role: "asks for the proof" },
+  prover: { name: "Prover", role: "controls the wallet" },
 };
 
 /**
@@ -135,12 +135,12 @@ export const copy = {
   },
 
   stages: {
-    requester: {
+    verifier: {
       send: "You send a link",
       reply: "They reply",
       result: "You see the result",
     },
-    signer: SIGNER_STAGES,
+    prover: PROVER_STAGES,
   },
   how: {
     open: "How it works",
@@ -161,7 +161,7 @@ export const copy = {
       return [
         {
           name: "The request is a link",
-          by: "requester",
+          by: "verifier",
           scene: "key",
           sketch: ["keeps a key"],
           sends: { chest: "open", how: ["a link carries", "an open chest"] },
@@ -169,7 +169,7 @@ export const copy = {
         },
         {
           name: "The wallet signs a short text",
-          by: "signer",
+          by: "prover",
           scene: "sign",
           sketch: ["the wallet signs", "a short text"],
           detail:
@@ -177,7 +177,7 @@ export const copy = {
         },
         {
           name: "The signature becomes a proof",
-          by: "signer",
+          by: "prover",
           scene: "prove",
           sketch: ["the signature", "becomes a proof"],
           detail:
@@ -185,7 +185,7 @@ export const copy = {
         },
         {
           name: "The proof travels encrypted",
-          by: "signer",
+          by: "prover",
           scene: "pack",
           sketch: ["the proof goes in,", "the chest locks"],
           detail: delivery.detail,
@@ -193,7 +193,7 @@ export const copy = {
         },
         {
           name: "The verifier's browser decides",
-          by: "requester",
+          by: "verifier",
           scene: "open",
           sketch: ["the key opens it,", "the proof checks out"],
           detail:
@@ -341,7 +341,7 @@ export const copy = {
       prepare:
         "This page turns your signature into a proof. That takes a few seconds, and the signature itself never leaves this page.",
       send: "Of yours, only the proof, your wallet address and the network named in that text are sent to them, encrypted.",
-    } satisfies Record<SignerStage, string>,
+    } satisfies Record<ProverStage, string>,
     theyLearn:
       "They learn this wallet's address, so they can see its balance and history, and get a proof they can show to others.",
     keyPrivacy:

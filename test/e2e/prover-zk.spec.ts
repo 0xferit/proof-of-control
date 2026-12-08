@@ -17,7 +17,7 @@ import {
   createRequest,
   lowMemoryBrowser,
   NAME,
-  signerPage,
+  proverPage,
   WASM_REQUESTS,
   ZK_WAIT_MS,
 } from "../support/flows";
@@ -41,7 +41,7 @@ function contains(haystack: Uint8Array, needle: Uint8Array): boolean {
   return Buffer.from(haystack).includes(Buffer.from(needle));
 }
 
-test("a phone signer is sent to a computer before any wallet prompt", async ({ browser }) => {
+test("a phone prover is sent to a computer before any wallet prompt", async ({ browser }) => {
   const { link } = newRequest();
   const page = await (await browser.newContext(IPHONE)).newPage();
   const wallet = await installTestWallet(page, { privateKeys: [KEY_A] });
@@ -53,27 +53,27 @@ test("a phone signer is sent to a computer before any wallet prompt", async ({ b
 
 test("the intro shows the key privacy warning", async ({ browser }) => {
   const { link } = newRequest();
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  await expect(signer.page.getByTestId("key-privacy")).toBeVisible();
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+  await expect(prover.page.getByTestId("key-privacy")).toBeVisible();
 });
 
-test("when the module cannot load, the signer gets the error and a notice option and no reply carries a signature", async ({
+test("when the module cannot load, the prover gets the error and a notice option and no reply carries a signature", async ({
   browser,
 }) => {
   const { challenge, secret, link } = newRequest();
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] }, (page) => {
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] }, (page) => {
     void page.route(WASM_REQUESTS, (route) => route.abort());
   });
   const posted: Buffer[] = [];
-  signer.page.on("request", (request) => {
+  prover.page.on("request", (request) => {
     if (request.method() === "POST") posted.push(request.postDataBuffer() ?? Buffer.alloc(0));
   });
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("problem")).toContainText("could not prepare");
-  await expect(signer.page.getByTestId("reply-file")).toHaveCount(0);
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("problem")).toContainText("could not prepare");
+  await expect(prover.page.getByTestId("reply-file")).toHaveCount(0);
   expect(posted).toEqual([]);
-  await signer.page.getByTestId("let-know").click();
-  await expect(signer.page.getByTestId("done")).toBeVisible();
+  await prover.page.getByTestId("let-know").click();
+  await expect(prover.page.getByTestId("done")).toBeVisible();
   expect(posted).toHaveLength(1);
   const opened = await openReply(new Uint8Array(posted[0] ?? []), challenge, secret);
   expect(opened.ok && opened.value.kind).toBe("notice");
@@ -81,15 +81,15 @@ test("when the module cannot load, the signer gets the error and a notice option
 
 test("the relayed reply carries a proof and not the signature", async ({ browser }) => {
   const { challenge, secret, link } = newRequest();
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  const posting = signer.page.waitForRequest(
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+  const posting = prover.page.waitForRequest(
     (request) =>
       request.method() === "POST" &&
       new URL(request.url()).pathname ===
         mailboxPath(Buffer.from(challenge.requestId).toString("hex")),
     { timeout: ZK_WAIT_MS },
   );
-  await signer.page.getByTestId("continue").click();
+  await prover.page.getByTestId("continue").click();
   const sealed = new Uint8Array((await posting).postDataBuffer() ?? []);
   const opened = await openReply(sealed, challenge, secret);
   if (!opened.ok || opened.value.kind !== "proof") throw new Error("the reply is not a proof");
@@ -100,7 +100,7 @@ test("the relayed reply carries a proof and not the signature", async ({ browser
   expect(proof.length).toBeGreaterThan(SIGNATURE_BYTES);
   expect(contains(proof, compactSignature(signature))).toBe(false);
   expect(contains(proof, publicKey)).toBe(false);
-  const receipt = signer.page.getByTestId("receipt");
+  const receipt = prover.page.getByTestId("receipt");
   await expect(receipt).toContainText(`${sealed.length.toLocaleString("en")} bytes`);
   await expect(receipt).toContainText("None is in it");
 });
@@ -111,9 +111,9 @@ test("a waiting page that cannot load the checker says so for a relayed proof", 
 }) => {
   await page.route(WASM_REQUESTS, (route) => route.abort());
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
   await expect(page.getByTestId("checker-problem")).toContainText(
     "could not load or run the checker",
     {
@@ -123,13 +123,13 @@ test("a waiting page that cannot load the checker says so for a relayed proof", 
   await expect(page.getByTestId("verdict")).toHaveCount(0);
 });
 
-test("the no-wallet page sends the signer to another browser on a computer, not to a phone", async ({
+test("the no-wallet page sends the prover to another browser on a computer, not to a phone", async ({
   browser,
 }) => {
   const { link } = newRequest();
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  await signer.page.getByRole("button", { name: "I don't have my wallet on this device" }).click();
-  await expect(signer.page.getByTestId("reach")).toContainText(
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+  await prover.page.getByRole("button", { name: "I don't have my wallet on this device" }).click();
+  await expect(prover.page.getByTestId("reach")).toContainText(
     "open it in a browser on a computer",
   );
 });
@@ -143,9 +143,9 @@ test("a checker that runs out of memory verifying a relayed proof says so", asyn
   try {
     const page = await (await lowMemory.newContext({ baseURL })).newPage();
     const link = await createRequest(page);
-    const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-    await signer.page.getByTestId("continue").click();
-    await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
+    const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+    await prover.page.getByTestId("continue").click();
+    await expect(prover.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
     await expect(page.getByTestId("checker-problem")).toContainText(
       "could not load or run the checker",
       { timeout: ZK_WAIT_MS },

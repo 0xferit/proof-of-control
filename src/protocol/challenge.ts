@@ -20,7 +20,7 @@ export function isExpired(challenge: Challenge, now: number): boolean {
 }
 
 /**
- * Starts a request: a fresh X25519 secret that only the requester keeps, and the public
+ * Starts a request: a fresh X25519 secret that only the verifier keeps, and the public
  * challenge derived from it. `name` and `reason` must already be `cleanText` output.
  */
 export function createChallenge(
@@ -31,7 +31,7 @@ export function createChallenge(
   const challenge: Challenge = {
     createdAt: now,
     lifetime: input.lifetime,
-    requesterKey: publicKeyOf(secret),
+    verifierKey: publicKeyOf(secret),
     requestId: requestIdOfSecret(secret),
     expected: input.expected,
     name: input.name,
