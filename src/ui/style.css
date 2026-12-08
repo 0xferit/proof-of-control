@@ -669,19 +669,18 @@ summary {
   fill: var(--muted);
 }
 
-.how-diagram .rail {
+.how-diagram .panel {
+  fill: var(--tint);
   stroke: var(--line);
-  stroke-dasharray: 3 4;
 }
 
-.how-diagram .lane {
+.how-diagram .name {
   font-weight: 650;
   fill: var(--fg);
 }
 
-.how-diagram .aside {
+.how-diagram .small {
   font-size: 11px;
-  font-style: italic;
 }
 
 .how-diagram .flow {
@@ -699,10 +698,23 @@ summary {
   fill: var(--accent-fg);
 }
 
-.how-diagram .carrier {
+.how-diagram .package {
   fill: var(--card);
   stroke: var(--accent);
   stroke-width: 1.5;
+}
+
+.how-diagram .glyph {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.how-diagram .stays {
+  fill: none;
+  stroke: var(--muted);
+  stroke-dasharray: 3 4;
 }
 
 .how li p {

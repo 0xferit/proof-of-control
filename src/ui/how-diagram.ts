@@ -1,113 +1,169 @@
 import { copy, type HowStep } from "./copy";
 import { svg } from "./dom";
 
-type Lane = HowStep["by"];
+type Person = HowStep["by"];
 type Sent = NonNullable<HowStep["sends"]>;
+type Numbered = HowStep & { number: number };
 
 const WIDTH = 360;
-const LANE_X: Record<Lane, number> = { requester: 50, signer: 310 };
+const PANEL_RADIUS = 10;
+const PANEL_PADDING = 14;
 const TITLE_Y = 22;
-const FIRST_ROW_Y = 62;
-const ROW_GAP = 52;
+const FIRST_MARKER_Y = 50;
 const MARKER_RADIUS = 11;
-const LABEL_GAP = 18;
 const TEXT_DROP = 4;
 const LINE_GAP = 16;
+const ROW_GAP = 30;
+const LABEL_GAP = 20;
+const TRAVEL_HEIGHT = 108;
+const PACKAGE_WIDTH = 164;
+const PACKAGE_HEIGHT = 44;
 const ARROW_LENGTH = 9;
 const ARROW_HALF_WIDTH = 4.5;
-const CARRIER_WIDTH = 96;
-const CARRIER_HEIGHT = 28;
-const MIDDLE_X = (LANE_X.requester + LANE_X.signer) / 2;
+const GLYPH_INSET = 12;
+const STAYS_HEIGHT = 28;
+const KEY_GLYPH = "M8 5a4 4 0 1 1-8 0a4 4 0 0 1 8 0zh11m-3 0v4m-4-4v3";
+const KEY_GLYPH_HEIGHT = 10;
+const LOCK_GLYPH = "M1 6h10v8h-10zM3 6V4a3 3 0 0 1 6 0v2";
+const LOCK_GLYPH_HEIGHT = 14;
 
-const rowY = (row: number) => FIRST_ROW_Y + row * ROW_GAP;
-const other = (lane: Lane): Lane => (lane === "requester" ? "signer" : "requester");
-
-function middleText(y: number, text: string, attributes: Record<string, string> = {}) {
-  return svg("text", { x: MIDDLE_X, y, "text-anchor": "middle", ...attributes }, text);
+function glyph(x: number, middleY: number, height: number, ...shapes: SVGElement[]): SVGElement {
+  return svg(
+    "g",
+    { transform: `translate(${x} ${middleY - height / 2})`, class: "glyph" },
+    ...shapes,
+  );
 }
 
-function marker(lane: Lane, y: number, number: number, sketch: readonly string[]): SVGElement[] {
-  const towardsOther = Math.sign(LANE_X[other(lane)] - LANE_X[lane]);
+function keyGlyph(x: number, middleY: number): SVGElement {
+  return glyph(x, middleY, KEY_GLYPH_HEIGHT, svg("path", { d: KEY_GLYPH }));
+}
+
+function lockGlyph(x: number, middleY: number): SVGElement {
+  return glyph(x, middleY, LOCK_GLYPH_HEIGHT, svg("path", { d: LOCK_GLYPH }));
+}
+
+function marker(x: number, y: number, number: number): SVGElement[] {
   return [
-    svg("circle", { cx: LANE_X[lane], cy: y, r: MARKER_RADIUS, class: "marker" }),
-    svg(
-      "text",
-      { x: LANE_X[lane], y: y + TEXT_DROP, "text-anchor": "middle", class: "number" },
-      String(number),
-    ),
-    ...sketch.map((line, index) =>
-      svg(
-        "text",
-        {
-          x: LANE_X[lane] + towardsOther * LABEL_GAP,
-          y: y + TEXT_DROP + index * LINE_GAP,
-          "text-anchor": towardsOther > 0 ? "start" : "end",
-          ...(index === 0 ? {} : { class: "aside" }),
-        },
-        line,
-      ),
-    ),
+    svg("circle", { cx: x, cy: y, r: MARKER_RADIUS, class: "marker" }),
+    svg("text", { x, y: y + TEXT_DROP, "text-anchor": "middle", class: "number" }, String(number)),
   ];
 }
 
-function transfer(from: Lane, y: number, sent: Sent): SVGElement[] {
-  const start = LANE_X[from];
-  const end = LANE_X[other(from)];
-  const back = Math.sign(start - end) * ARROW_LENGTH;
-  const arrow = [
-    svg("line", { x1: start, y1: y, x2: end, y2: y, class: "flow" }),
+function lines(x: number, y: number, anchor: string, texts: readonly string[]): SVGElement[] {
+  return texts.map((text, index) =>
+    svg("text", { x, y: y + TEXT_DROP + index * LINE_GAP, "text-anchor": anchor }, text),
+  );
+}
+
+function panel(person: Person, top: number, height: number): SVGElement[] {
+  const { name, role } = copy.how.people[person];
+  return [
+    svg("rect", { x: 0, y: top, width: WIDTH, height, rx: PANEL_RADIUS, class: "panel" }),
+    svg("text", { x: PANEL_PADDING, y: top + TITLE_Y, class: "name" }, name),
+    svg("text", { x: WIDTH - PANEL_PADDING, y: top + TITLE_Y, "text-anchor": "end" }, role),
+  ];
+}
+
+function travel(x: number, from: number, to: number, sent: Sent): SVGElement[] {
+  const middle = (from + to) / 2;
+  const back = Math.sign(from - to) * ARROW_LENGTH;
+  const left = x - PACKAGE_WIDTH / 2;
+  return [
+    svg("line", { x1: x, y1: from, x2: x, y2: to, class: "flow" }),
     svg("path", {
-      d: `M${end} ${y}l${back} ${-ARROW_HALF_WIDTH}v${2 * ARROW_HALF_WIDTH}z`,
+      d: `M${x} ${to}l${-ARROW_HALF_WIDTH} ${back}h${2 * ARROW_HALF_WIDTH}z`,
       class: "flow-head",
     }),
-  ];
-  if ("caption" in sent) {
-    return [...arrow, middleText(y - LINE_GAP / 2, sent.caption)];
-  }
-  return [
-    ...arrow,
     svg("rect", {
-      x: MIDDLE_X - CARRIER_WIDTH / 2,
-      y: y - CARRIER_HEIGHT / 2,
-      width: CARRIER_WIDTH,
-      height: CARRIER_HEIGHT,
-      rx: CARRIER_HEIGHT / 2,
-      class: "carrier",
+      x: left,
+      y: middle - PACKAGE_HEIGHT / 2,
+      width: PACKAGE_WIDTH,
+      height: PACKAGE_HEIGHT,
+      rx: PANEL_RADIUS,
+      class: "package",
     }),
-    middleText(y + TEXT_DROP, sent.through, { class: "lane" }),
-    middleText(y + CARRIER_HEIGHT / 2 + LINE_GAP, sent.note, { class: "aside" }),
+    ...(sent.locked ? [lockGlyph(left + GLYPH_INSET, middle - LINE_GAP / 2)] : []),
+    svg(
+      "text",
+      { x, y: middle - LINE_GAP / 2 + TEXT_DROP, "text-anchor": "middle", class: "name" },
+      sent.what,
+    ),
+    svg(
+      "text",
+      { x, y: middle + LINE_GAP / 2 + TEXT_DROP, "text-anchor": "middle", class: "small" },
+      sent.how,
+    ),
   ];
 }
 
 /**
- * The steps as two lanes, one per person, with an arrow for what each step sends across. A
- * marker carries its step's number in the list, which says everything the picture does, so the
- * picture is hidden from screen readers.
+ * The exchange as two boxes, the requester's side above the signer's, with what travels between
+ * them drawn as packages. The requester's steps sit side by side, so the link leaves under the
+ * first and the reply arrives under the next. The list beside the picture gives the full
+ * account, so the picture is hidden from screen readers.
  */
 export function howDiagram(steps: readonly HowStep[]): SVGSVGElement {
-  let rows = 0;
-  const drawn = steps.flatMap((step, index) => {
-    const parts = marker(step.by, rowY(rows), index + 1, step.sketch);
-    rows += 1;
-    if (step.sends) {
-      parts.push(...transfer(step.by, rowY(rows), step.sends));
-      rows += 1;
+  const numbered: Numbered[] = steps.map((step, index) => ({ ...step, number: index + 1 }));
+  const requesterSteps = numbered.filter((step) => step.by === "requester");
+  const signerSteps = numbered.filter((step) => step.by === "signer");
+  const columnX = (step: Numbered) =>
+    (WIDTH * (requesterSteps.indexOf(step) + 1 / 2)) / requesterSteps.length;
+
+  const tallestSketch = Math.max(0, ...requesterSteps.map((step) => step.sketch.length));
+  const requesterHeight = FIRST_MARKER_Y + MARKER_RADIUS + tallestSketch * LINE_GAP + PANEL_PADDING;
+  const signerTop = requesterHeight + TRAVEL_HEIGHT;
+  const signerRowY = (row: number) => signerTop + FIRST_MARKER_Y + row * ROW_GAP;
+  const staysTop = signerRowY(signerSteps.length - 1) + MARKER_RADIUS + PANEL_PADDING;
+  const height = staysTop + STAYS_HEIGHT + PANEL_PADDING;
+
+  const travels = numbered.flatMap((step, index) => {
+    if (!step.sends) {
+      return [];
     }
-    return parts;
+    const atRequester =
+      step.by === "requester"
+        ? step
+        : (numbered.slice(index).find((later) => later.by === "requester") ?? requesterSteps[0]);
+    const x = atRequester ? columnX(atRequester) : WIDTH / 2;
+    return step.by === "requester"
+      ? travel(x, requesterHeight, signerTop, step.sends)
+      : travel(x, signerTop, requesterHeight, step.sends);
   });
-  const height = rowY(rows - 1) + MARKER_RADIUS + LINE_GAP;
-  const lanes = (Object.keys(LANE_X) as Lane[]).flatMap((lane) => [
-    svg("line", { x1: LANE_X[lane], y1: FIRST_ROW_Y, x2: LANE_X[lane], y2: height, class: "rail" }),
-    svg(
-      "text",
-      { x: LANE_X[lane], y: TITLE_Y, "text-anchor": "middle", class: "lane" },
-      copy.how.lanes[lane],
-    ),
-  ]);
+
   return svg(
     "svg",
     { viewBox: `0 0 ${WIDTH} ${height}`, class: "how-diagram", "aria-hidden": "true" },
-    ...lanes,
-    ...drawn,
+    ...panel("requester", 0, requesterHeight),
+    ...panel("signer", signerTop, height - signerTop),
+    ...travels,
+    ...requesterSteps.flatMap((step) => [
+      ...marker(columnX(step), FIRST_MARKER_Y, step.number),
+      ...(step.key ? [keyGlyph(columnX(step) + LABEL_GAP, FIRST_MARKER_Y)] : []),
+      ...lines(columnX(step), FIRST_MARKER_Y + MARKER_RADIUS + LINE_GAP, "middle", step.sketch),
+    ]),
+    ...signerSteps.flatMap((step, row) => {
+      const y = signerRowY(row);
+      const x = PANEL_PADDING + MARKER_RADIUS;
+      return [...marker(x, y, step.number), ...lines(x + LABEL_GAP, y, "start", step.sketch)];
+    }),
+    svg("rect", {
+      x: PANEL_PADDING,
+      y: staysTop,
+      width: WIDTH - 2 * PANEL_PADDING,
+      height: STAYS_HEIGHT,
+      rx: PANEL_RADIUS,
+      class: "stays",
+    }),
+    svg(
+      "text",
+      {
+        x: WIDTH / 2,
+        y: staysTop + STAYS_HEIGHT / 2 + TEXT_DROP,
+        "text-anchor": "middle",
+        class: "small",
+      },
+      copy.how.stays,
+    ),
   );
 }
