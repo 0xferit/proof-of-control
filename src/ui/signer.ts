@@ -15,6 +15,7 @@ import {
   isExpired,
   isLocalSite,
   LOCAL_APP_RELEASES,
+  MILLISECONDS_PER_SECOND,
   messageToSign,
   type NoticeReason,
   nowSeconds,
@@ -28,12 +29,13 @@ import {
   recoverAddress,
   replyFileName,
   SIGNATURE_BYTES,
+  type Site,
   sealReply,
   toHex,
   toPrefixedHex,
   verifyReply,
 } from "../protocol";
-import { postReply } from "../relay/client";
+import { fetchRelayNow, postReply } from "../relay/client";
 import {
   discoverWallets,
   isPhoneOrTablet,
@@ -67,11 +69,13 @@ const deviceAdviceDue = (session: { mismatches: number }): boolean =>
   session.mismatches > MISMATCHES_BEFORE_DEVICE_ADVICE;
 const ACCOUNTS_PERMISSION = [{ eth_accounts: {} }];
 const FILE_ONLY_ID = "file-only";
+const RELAY_CLOCK_WAIT_MS = 2000;
 
 type Session = {
   root: HTMLElement;
   challenge: Challenge;
-  site: ReturnType<typeof siteOfPage>;
+  site: Site;
+  now: () => number;
   wallet: WalletInfo | null;
   mismatches: number;
   busy: boolean;
@@ -98,7 +102,25 @@ function problemMessage(problem: WalletProblem): string {
   }
 }
 
-export function showSignerPage(root: HTMLElement): void {
+async function requestClock(site: Site): Promise<() => number> {
+  if (isLocalSite(site)) {
+    return nowSeconds;
+  }
+  const relay = await Promise.race([
+    fetchRelayNow(),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), RELAY_CLOCK_WAIT_MS)),
+  ]);
+  if (relay === null || !relay.ok) {
+    return nowSeconds;
+  }
+  const readAt = performance.now();
+  const secondsSince = () => (performance.now() - readAt) / MILLISECONDS_PER_SECOND;
+  return () => Math.floor(relay.value + secondsSince());
+}
+
+let signerPageVisits = 0;
+
+export async function showSignerPage(root: HTMLElement): Promise<void> {
   const code = extractCode(location.hash);
   const link = code === null ? null : decodeLink(code);
   if (link === null || !link.ok || link.value.type !== "challenge") {
@@ -106,7 +128,16 @@ export function showSignerPage(root: HTMLElement): void {
     return;
   }
   const { challenge } = link.value;
-  const freshness = checkFreshness(challenge, nowSeconds());
+  const site = siteOfPage();
+  signerPageVisits += 1;
+  const thisVisit = signerPageVisits;
+  const opened = location.href;
+  showPage(root);
+  const now = await requestClock(site);
+  if (signerPageVisits !== thisVisit || location.href !== opened) {
+    return;
+  }
+  const freshness = checkFreshness(challenge, now());
   if (freshness !== "ok") {
     showPage(
       root,
@@ -125,7 +156,8 @@ export function showSignerPage(root: HTMLElement): void {
   const session: Session = {
     root,
     challenge,
-    site: siteOfPage(),
+    site,
+    now,
     wallet: null,
     mismatches: 0,
     busy: false,
@@ -354,7 +386,7 @@ async function continueWithAccount(
     );
     return;
   }
-  if (isExpired(challenge, nowSeconds())) {
+  if (isExpired(challenge, session.now())) {
     showProblem(session, copy.sign.lateReply, "other");
     return;
   }
@@ -377,7 +409,7 @@ async function continueWithAccount(
       return false;
     }
   };
-  const verdict = verifyReply(challenge, plaintext, session.site, nowSeconds(), verifyOrRefuse);
+  const verdict = verifyReply(challenge, plaintext, session.site, session.now(), verifyOrRefuse);
   if (verdict.kind === "late") {
     showProblem(session, copy.sign.lateReply, "other");
     return;

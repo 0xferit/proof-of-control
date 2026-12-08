@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OCTET_STREAM_MEDIA_TYPE } from "../../src/media-types";
 import { POLL_SCHEDULE } from "../../src/protocol/policy";
 import { REQUEST_ID_BYTES } from "../../src/protocol/wire";
-import { fetchReplies, pollDelaySeconds, postReply } from "../../src/relay/client";
-import { mailboxPath, RELAY_STATUS, replyPath } from "../../src/relay/contract";
+import { fetchRelayNow, fetchReplies, pollDelaySeconds, postReply } from "../../src/relay/client";
+import { mailboxPath, NOW_PATH, RELAY_STATUS, replyPath } from "../../src/relay/contract";
 
 const REQUEST_ID = "00".repeat(REQUEST_ID_BYTES);
 const TOKEN = new Uint8Array(REQUEST_ID_BYTES);
@@ -133,5 +133,14 @@ describe("pollDelaySeconds", () => {
     expect(pollDelaySeconds(second.afterSeconds)).toBe(second.everySeconds);
     expect(pollDelaySeconds(third.afterSeconds - 1)).toBe(second.everySeconds);
     expect(pollDelaySeconds(third.afterSeconds)).toBe(third.everySeconds);
+  });
+});
+
+describe("fetchRelayNow", () => {
+  it("gives the relay's clock, and refuses a response that carries no whole number", async () => {
+    fakeRelay({ [NOW_PATH]: () => Response.json({ now: RECEIVED_AT }) });
+    expect(await fetchRelayNow()).toEqual({ ok: true, value: RECEIVED_AT });
+    fakeRelay({ [NOW_PATH]: () => Response.json({ now: "soon" }) });
+    expect(await fetchRelayNow()).toEqual({ ok: false, problem: "refused" });
   });
 });

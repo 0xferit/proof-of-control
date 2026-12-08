@@ -27,7 +27,7 @@ function route(root: HTMLElement): void {
       void showRequestPage(root);
       break;
     case ROUTES.sign:
-      showSignerPage(root);
+      void showSignerPage(root);
       break;
     default:
       showCreatePage(root);
