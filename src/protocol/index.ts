@@ -66,7 +66,7 @@ export {
   LOCAL_SITE,
   SOURCE_REPOSITORY,
 } from "./sites";
-export { headline, messageToSign } from "./siwe";
+export { headline, messageSample, messageToSign } from "./siwe";
 export { cleanText, type TextField, type TextProblem } from "./text";
 export type * from "./types";
 export { isConclusive, verifyReply } from "./verify";

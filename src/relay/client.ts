@@ -3,9 +3,11 @@ import { toHex } from "../protocol/hex";
 import { MILLISECONDS_PER_SECOND, POLL_SCHEDULE, RELAY_RETRY_DELAYS_MS } from "../protocol/policy";
 import { fail, ok, type Result } from "../protocol/result";
 import {
+  type GetNowResponse,
   type GetRepliesResponse,
   type ListedReply,
   mailboxPath,
+  NOW_PATH,
   type PostReplyResponse,
   READ_TOKEN_HEADER,
   replyPath,
@@ -129,6 +131,18 @@ export async function fetchReplies(
     }
   }
   return ok(replies);
+}
+
+/** The relay's clock in Unix seconds, asked once. */
+export async function fetchRelayNow(): Promise<Result<number, RelayProblem>> {
+  const received = await sendWithRetries(NOW_PATH, {}, SINGLE_TRY, readJson);
+  if (!received.ok) {
+    return received;
+  }
+  const now = isRecord(received.value)
+    ? (received.value as Partial<GetNowResponse>).now
+    : undefined;
+  return typeof now === "number" && Number.isSafeInteger(now) ? ok(now) : fail("refused");
 }
 
 /** Seconds to wait before the next mailbox check, given how long the page has been waiting. */

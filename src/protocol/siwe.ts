@@ -25,6 +25,18 @@ export function messageToSign(
   signer: { address: Address; chainId: number },
   site: Site,
 ): string {
+  return messageSample(challenge, signer, site);
+}
+
+/**
+ * The text of `messageToSign` with any text on the address line, for showing a sample before the
+ * signer's address is known.
+ */
+export function messageSample(
+  challenge: Challenge,
+  signer: { address: string; chainId: number },
+  site: Site,
+): string {
   return [
     `${site.host} wants you to sign in with your Ethereum account:`,
     signer.address,

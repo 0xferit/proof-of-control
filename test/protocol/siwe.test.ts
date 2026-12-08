@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type Challenge, fromHex, messageToSign, recoverAddress } from "../../src/protocol";
+import {
+  type Challenge,
+  fromHex,
+  messageSample,
+  messageToSign,
+  recoverAddress,
+} from "../../src/protocol";
 import { must, SITE } from "../support/fixtures";
 import { GOLDEN } from "./vectors";
 
@@ -36,5 +42,14 @@ describe("messageToSign", () => {
     expect(otherChain).not.toBe(here);
     expect(there).toContain("evil.example wants you to sign in");
     expect(otherChain).toContain("Chain ID: 10");
+  });
+});
+
+describe("messageSample", () => {
+  it("is the signed text with a placeholder standing where the address will be", () => {
+    const placeholder = "(their wallet's address)";
+    expect(messageSample(challenge, { address: placeholder, chainId: 1 }, SITE)).toBe(
+      GOLDEN.message.replace(GOLDEN.address, placeholder),
+    );
   });
 });

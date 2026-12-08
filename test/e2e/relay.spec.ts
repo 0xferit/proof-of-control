@@ -17,6 +17,7 @@ import {
   REPLY_MAX_BYTES,
   readToken,
   requestIdOfSecret,
+  SECONDS_PER_HOUR,
   toHex,
   WRITES_PER_MINUTE,
 } from "../../src/protocol";
@@ -335,7 +336,7 @@ test("24a. a full mailbox offers the file without retrying", async ({ browser, p
   expect(posts).toBe(1);
 });
 
-test("29. a proof the relay receives after the request ran out is reported as too late", async ({
+test("29. when the relay's clock never answers, a proof it receives after the request ran out is reported as too late", async ({
   browser,
 }) => {
   const secondsPastExpiry = 60;
@@ -350,6 +351,7 @@ test("29. a proof the relay receives after the request ran out is reported as to
   const page = await (await browser.newContext()).newPage();
   const signersClock = new Date((createdAt + secondsPastExpiry) * MILLISECONDS_PER_SECOND);
   await page.clock.install({ time: signersClock });
+  await page.route(`**${NOW_PATH}`, () => {});
   await installTestWallet(page, { privateKeys: [KEY_A] });
   await page.goto(link);
   await page.getByTestId("continue").click();
@@ -416,4 +418,17 @@ test("32. the how-it-works dialog opens, names the relay and closes", async ({ p
   await expect(how.locator("svg")).toContainText("relay");
   await how.getByRole("button", { name: "Close" }).click();
   await expect(how).toBeHidden();
+});
+
+test("33. a signer whose device clock is hours ahead still sees a fresh request as fresh", async ({
+  browser,
+  page,
+}) => {
+  const link = await createRequest(page, { lifetime: "1" });
+  const signer = await (await browser.newContext()).newPage();
+  const aheadMilliseconds = 3 * SECONDS_PER_HOUR * MILLISECONDS_PER_SECOND;
+  await signer.clock.install({ time: Date.now() + aheadMilliseconds });
+  await signer.goto(link);
+  await expect(signer.getByTestId("their-message")).toBeVisible();
+  await expect(signer.getByTestId("expired")).toHaveCount(0);
 });
