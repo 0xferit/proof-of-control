@@ -11,7 +11,7 @@ function iso(unixSeconds: number): string {
     .replace(SUBSECOND_SUFFIX, "Z");
 }
 
-/** The line of the signed text that names the requester; wallets show it to the signer. */
+/** The line of the signed text that names the verifier; wallets show it to the prover. */
 export function headline(name: string): string {
   return `Proof of wallet control for ${name}`;
 }
@@ -22,30 +22,30 @@ export function headline(name: string): string {
  */
 export function messageToSign(
   challenge: Challenge,
-  signer: { address: Address; chainId: number },
+  prover: { address: Address; chainId: number },
   site: Site,
 ): string {
-  return messageSample(challenge, signer, site);
+  return messageSample(challenge, prover, site);
 }
 
 /**
  * The text of `messageToSign` with any text on the address line, for showing a sample before the
- * signer's address is known.
+ * prover's address is known.
  */
 export function messageSample(
   challenge: Challenge,
-  signer: { address: string; chainId: number },
+  prover: { address: string; chainId: number },
   site: Site,
 ): string {
   return [
     `${site.host} wants you to sign in with your Ethereum account:`,
-    signer.address,
+    prover.address,
     "",
     `${headline(challenge.name)} (name not verified). Reason: ${challenge.reason}. This is not a login or a payment and cannot move funds.`,
     "",
     `URI: ${site.origin}`,
     "Version: 1",
-    `Chain ID: ${signer.chainId}`,
+    `Chain ID: ${prover.chainId}`,
     `Nonce: ${toHex(challenge.requestId)}`,
     `Issued At: ${iso(challenge.createdAt)}`,
     `Expiration Time: ${iso(expiresAt(challenge))}`,

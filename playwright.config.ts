@@ -33,7 +33,7 @@ export default defineConfig({
     },
     {
       name: "relay",
-      testMatch: ["relay.spec.ts", "signer-zk.spec.ts"],
+      testMatch: ["relay.spec.ts", "prover-zk.spec.ts"],
       use: { ...devices["Desktop Chrome"], baseURL: RELAY_SITE.origin },
     },
     {

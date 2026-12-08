@@ -161,18 +161,18 @@ export function howDiagram(steps: readonly HowStep[]): SVGSVGElement {
   const proverTop = bandHeight + ROAD_HEIGHT;
   const staysTop = proverTop + bandHeight;
   const height = staysTop + STAYS_HEIGHT + BAND_PADDING;
-  const bandTop: Record<Person, number> = { requester: 0, signer: proverTop };
+  const bandTop: Record<Person, number> = { verifier: 0, prover: proverTop };
 
   const roads = numbered.flatMap((step, index) => {
     if (!step.sends) {
       return [];
     }
     const atVerifier =
-      step.by === "requester"
+      step.by === "verifier"
         ? step
-        : numbered.slice(index).find((later) => later.by === "requester");
+        : numbered.slice(index).find((later) => later.by === "verifier");
     const x = atVerifier ? columnX(atVerifier) : WIDTH / 2;
-    return step.by === "requester"
+    return step.by === "verifier"
       ? road(x, bandHeight, proverTop, step.sends)
       : road(x, proverTop, bandHeight, step.sends);
   });
@@ -180,8 +180,8 @@ export function howDiagram(steps: readonly HowStep[]): SVGSVGElement {
   return svg(
     "svg",
     { viewBox: `0 0 ${WIDTH} ${height}`, class: "how-diagram" },
-    ...band("requester", bandTop.requester, bandHeight),
-    ...band("signer", bandTop.signer, height - bandTop.signer),
+    ...band("verifier", bandTop.verifier, bandHeight),
+    ...band("prover", bandTop.prover, height - bandTop.prover),
     ...roads,
     ...numbered.flatMap((step) => scene(step, columnX(step), bandTop[step.by])),
     svg("rect", {

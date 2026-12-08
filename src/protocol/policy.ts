@@ -62,8 +62,8 @@ export const RELAY_RETRY_DELAYS_MS = [0, 400, 1200] as const;
 const MAX_BUNDLE_GZIP_KIB = 160;
 export const MAX_BUNDLE_GZIP_BYTES = MAX_BUNDLE_GZIP_KIB * BYTES_PER_KIB;
 
-/** Reasons a signer can send in a notice; the index is the wire code in the sealed plaintext. */
-export const SIGNER_NOTICE_REASONS = [
+/** Reasons a prover can send in a notice; the index is the wire code in the sealed plaintext. */
+export const PROVER_NOTICE_REASONS = [
   "smart-wallet",
   "cannot-connect",
   "wrong-account",

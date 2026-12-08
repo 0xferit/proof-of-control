@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Challenge,
   fromHex,
+  KEY_BYTES,
   messageSample,
   messageToSign,
   recoverAddress,
@@ -12,7 +13,7 @@ import { GOLDEN } from "./vectors";
 const challenge: Challenge = {
   createdAt: GOLDEN.createdAt,
   lifetime: 2,
-  requesterKey: new Uint8Array(32),
+  verifierKey: new Uint8Array(KEY_BYTES),
   requestId: must(fromHex("00112233445566778899aabbccddeeff")),
   expected: GOLDEN.address,
   name: "Alice's Bakery",

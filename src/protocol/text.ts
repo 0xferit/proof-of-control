@@ -86,7 +86,7 @@ function looksLikeAddress(text: string): boolean {
 }
 
 /**
- * Cleans a requester name or reason into the plain text a wallet shows. The cleaned form is a
+ * Cleans a verifier name or reason into the plain text a wallet shows. The cleaned form is a
  * fixed point: `cleanText(field, value)` returns `value` unchanged, which decoders rely on.
  */
 export function cleanText(field: TextField, raw: string): Result<string, TextProblem> {

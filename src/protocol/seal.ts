@@ -3,7 +3,7 @@ import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { toChecksumAddress } from "./evm";
 import { fromHex } from "./hex";
-import { PROOF_NAMESPACE, REPLY_MAX_BYTES, SIGNER_NOTICE_REASONS } from "./policy";
+import { PROOF_NAMESPACE, PROVER_NOTICE_REASONS, REPLY_MAX_BYTES } from "./policy";
 import { fail, ok, type Result } from "./result";
 import type { Challenge, Plaintext } from "./types";
 import { ADDRESS_BYTES, INVALID_VERSION, KEY_BYTES, REQUEST_ID_BYTES } from "./wire";
@@ -46,7 +46,7 @@ function concat(...parts: Uint8Array[]): Uint8Array {
   return joined;
 }
 
-/** A fresh X25519 secret key: a requester's long-term key or a signer's one-time key. */
+/** A fresh X25519 secret key: a verifier's key for one request or a prover's key for one reply. */
 export function generateSecret(): Uint8Array {
   return x25519.utils.randomSecretKey();
 }
@@ -66,7 +66,7 @@ export function requestIdOf(token: Uint8Array): Uint8Array {
   return sha256(token).slice(0, REQUEST_ID_BYTES);
 }
 
-/** The public request id of the request whose requester secret is `secret`. */
+/** The public request id of the request whose verifier secret is `secret`. */
 export function requestIdOfSecret(secret: Uint8Array): Uint8Array {
   return requestIdOf(readToken(secret));
 }
@@ -75,9 +75,9 @@ function replyKey(
   shared: Uint8Array,
   requestId: Uint8Array,
   ephemeral: Uint8Array,
-  requester: Uint8Array,
+  verifierKey: Uint8Array,
 ) {
-  const info = concat(textEncoder.encode(REPLY_DOMAIN), ephemeral, requester);
+  const info = concat(textEncoder.encode(REPLY_DOMAIN), ephemeral, verifierKey);
   return hkdf(sha256, shared, requestId, info, KEY_BYTES);
 }
 
@@ -86,7 +86,7 @@ function encodePlaintext(plaintext: Plaintext): Uint8Array {
     const notice = new Uint8Array(NOTICE_BYTES);
     notice[VERSION_OFFSET] = PLAINTEXT_VERSION;
     notice[KIND_OFFSET] = KIND_NOTICE;
-    notice[REASON_OFFSET] = SIGNER_NOTICE_REASONS.indexOf(plaintext.reason);
+    notice[REASON_OFFSET] = PROVER_NOTICE_REASONS.indexOf(plaintext.reason);
     return notice;
   }
   const bytes = new Uint8Array(PROOF_OFFSET + plaintext.proof.length);
@@ -113,7 +113,7 @@ function decodePlaintext(bytes: Uint8Array): Result<Plaintext, OpenProblem> {
   }
   const kind = bytes[KIND_OFFSET];
   if (kind === KIND_NOTICE && bytes.length === NOTICE_BYTES) {
-    const reason = SIGNER_NOTICE_REASONS[bytes[REASON_OFFSET] ?? SIGNER_NOTICE_REASONS.length];
+    const reason = PROVER_NOTICE_REASONS[bytes[REASON_OFFSET] ?? PROVER_NOTICE_REASONS.length];
     return reason === undefined ? fail("unreadable") : ok({ kind: "notice", reason });
   }
   if (kind !== KIND_PROOF || bytes.length < PROOF_OFFSET + MIN_PROOF_BYTES) {
@@ -140,7 +140,7 @@ async function aesKey(raw: Uint8Array, usage: "encrypt" | "decrypt"): Promise<Cr
 }
 
 /**
- * Encrypts a reply to the requester's public key with a fresh one-time key of the signer.
+ * Encrypts a reply to the verifier's public key with a fresh one-time key of the prover.
  * Throws for an empty proof and when the sealed reply would be larger than `REPLY_MAX_BYTES`.
  */
 export async function sealReply(challenge: Challenge, plaintext: Plaintext): Promise<Uint8Array> {
@@ -158,8 +158,8 @@ export async function sealReply(challenge: Challenge, plaintext: Plaintext): Pro
 export async function sealBytes(challenge: Challenge, encoded: Uint8Array): Promise<Uint8Array> {
   const ephemeralSecret = generateSecret();
   const ephemeralPublic = publicKeyOf(ephemeralSecret);
-  const shared = x25519.getSharedSecret(ephemeralSecret, challenge.requesterKey);
-  const key = replyKey(shared, challenge.requestId, ephemeralPublic, challenge.requesterKey);
+  const shared = x25519.getSharedSecret(ephemeralSecret, challenge.verifierKey);
+  const key = replyKey(shared, challenge.requestId, ephemeralPublic, challenge.verifierKey);
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ciphertext = new Uint8Array(
     await crypto.subtle.encrypt(
@@ -175,7 +175,7 @@ export async function sealBytes(challenge: Challenge, encoded: Uint8Array): Prom
   return sealed;
 }
 
-/** Decrypts and parses a sealed reply with the requester secret. */
+/** Decrypts and parses a sealed reply with the verifier secret. */
 export async function openReply(
   sealed: Uint8Array,
   challenge: Challenge,
@@ -189,7 +189,7 @@ export async function openReply(
   }
   try {
     const shared = x25519.getSharedSecret(secret, ephemeralPublic);
-    const key = replyKey(shared, challenge.requestId, ephemeralPublic, challenge.requesterKey);
+    const key = replyKey(shared, challenge.requestId, ephemeralPublic, challenge.verifierKey);
     const opened = await crypto.subtle.decrypt(
       { name: AES_GCM, iv },
       await aesKey(key, "decrypt"),

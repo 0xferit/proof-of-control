@@ -24,9 +24,9 @@ import {
   downloadReplyFile,
   lowMemoryBrowser,
   NAME,
+  proverPage,
   type ReplyFile,
   signAndDownload,
-  signerPage,
   WASM_REQUESTS,
   ZK_WAIT_MS,
 } from "../support/flows";
@@ -43,7 +43,7 @@ const WALLET_OPEN_MS = 60_000;
 
 async function craftedRequest(
   options: { expected?: Address | null; createdAt?: number; lifetime?: LifetimeCode } = {},
-): Promise<{ challenge: Challenge; secret: Uint8Array; privateCode: string; signerLink: string }> {
+): Promise<{ challenge: Challenge; secret: Uint8Array; privateCode: string; proverLink: string }> {
   const created = createChallenge(
     {
       name: NAME,
@@ -56,7 +56,7 @@ async function craftedRequest(
   return {
     ...created,
     privateCode: encodeLink({ type: "private", ...created }),
-    signerLink: `${SITE.origin}${withFragment(ROUTES.sign, encodeLink({ type: "challenge", challenge: created.challenge }))}`,
+    proverLink: `${SITE.origin}${withFragment(ROUTES.sign, encodeLink({ type: "challenge", challenge: created.challenge }))}`,
   };
 }
 
@@ -97,25 +97,25 @@ test("1. the create page previews the wallet text and makes a link with no QR co
   await expect(page.locator("main > :not(dialog) svg")).toHaveCount(0);
 });
 
-test("2. the signer page names the site, marks the name unchecked and shows the wallet", async ({
+test("2. the prover page names the site, marks the name unchecked and shows the wallet", async ({
   browser,
   page,
 }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, {});
-  await expect(signer.page.getByTestId("host")).toHaveText(SITE.host);
-  await expect(signer.page.getByTestId("their-message")).toContainText("not checked by us");
-  await expect(signer.page.locator(".address")).toHaveAttribute("data-address", ADDRESS_A);
-  await expect(signer.page.getByTestId("continue")).toBeVisible();
+  const prover = await proverPage(browser, link, {});
+  await expect(prover.page.getByTestId("host")).toHaveText(SITE.host);
+  await expect(prover.page.getByTestId("their-message")).toContainText("not checked by us");
+  await expect(prover.page.locator(".address")).toHaveAttribute("data-address", ADDRESS_A);
+  await expect(prover.page.getByTestId("continue")).toBeVisible();
 });
 
-test("3. a named wallet signs and the requester sees the full address and a check mark", async ({
+test("3. a named wallet signs and the verifier sees the full address and a check mark", async ({
   browser,
   page,
 }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  await chooseReplyFile(page, await signAndDownload(signer.page));
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+  await chooseReplyFile(page, await signAndDownload(prover.page));
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "signed", { timeout: ZK_WAIT_MS });
   await expect(verdict.locator(".address")).toHaveAttribute("data-address", ADDRESS_A);
@@ -128,8 +128,8 @@ test("4. open mode never shows a check mark, and the compare box catches a look-
   page,
 }) => {
   const link = await createRequest(page, { wallet: null });
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_B] });
-  await chooseReplyFile(page, await signAndDownload(signer.page));
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_B] });
+  await chooseReplyFile(page, await signAndDownload(prover.page));
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "answered", { timeout: ZK_WAIT_MS });
   await expect(verdict).toContainText("They answered with this wallet");
@@ -165,15 +165,15 @@ test("6. the wrong account shows the mismatch, can be switched, and a double tap
   page,
 }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_B, KEY_A] });
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("choose-account")).toBeVisible();
-  await expect(signer.page.locator(".address")).toHaveCount(2);
-  await signer.page.getByTestId("choose-account").click();
-  await expect(signer.page.getByTestId("reply-file")).toBeVisible({ timeout: ZK_WAIT_MS });
-  expect(signer.calls()).toContain("wallet_requestPermissions");
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_B, KEY_A] });
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("choose-account")).toBeVisible();
+  await expect(prover.page.locator(".address")).toHaveCount(2);
+  await prover.page.getByTestId("choose-account").click();
+  await expect(prover.page.getByTestId("reply-file")).toBeVisible({ timeout: ZK_WAIT_MS });
+  expect(prover.calls()).toContain("wallet_requestPermissions");
 
-  const second = await signerPage(browser, link, { privateKeys: [KEY_A] });
+  const second = await proverPage(browser, link, { privateKeys: [KEY_A] });
   await second.page.getByTestId("continue").dblclick();
   await expect(second.page.getByTestId("reply-file")).toBeVisible({ timeout: ZK_WAIT_MS });
   expect(second.calls().filter((method) => method === "personal_sign")).toHaveLength(1);
@@ -181,18 +181,18 @@ test("6. the wrong account shows the mismatch, can be switched, and a double tap
 
 test("7. refusing in the wallet says nothing was signed", async ({ browser, page }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { rejectSigning: true });
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("problem")).toHaveText("You said no. Nothing was signed.");
+  const prover = await proverPage(browser, link, { rejectSigning: true });
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("problem")).toHaveText("You said no. Nothing was signed.");
 });
 
 test("8. an expired link and a future dated link each ask for a new link", async ({ page }) => {
   const now = Math.floor(Date.now() / MILLISECONDS_PER_SECOND);
   const expired = await craftedRequest({ createdAt: now - 3 * SECONDS_PER_HOUR, lifetime: 1 });
-  await page.goto(expired.signerLink);
+  await page.goto(expired.proverLink);
   await expect(page.getByTestId("expired")).toContainText("This request has run out");
   const future = await craftedRequest({ createdAt: now + SECONDS_PER_HOUR });
-  await page.goto(future.signerLink);
+  await page.goto(future.proverLink);
   await expect(page.getByTestId("future")).toContainText("dated in the future");
 });
 
@@ -226,29 +226,29 @@ test("10. a private link asks before trusting it, and a blocked store shows the 
   await expect(blocked.getByText("This browser cannot keep your request")).toBeVisible();
 });
 
-test("11. a smart wallet is explained and the signer can send a note with no address", async ({
+test("11. a smart wallet is explained and the prover can send a note with no address", async ({
   browser,
   page,
 }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { shortSignature: true });
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("problem")).toContainText("cannot be checked here yet");
-  await signer.page.getByTestId("let-know").click();
-  await chooseReplyFile(page, await downloadReplyFile(signer.page));
+  const prover = await proverPage(browser, link, { shortSignature: true });
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("problem")).toContainText("cannot be checked here yet");
+  await prover.page.getByTestId("let-know").click();
+  await chooseReplyFile(page, await downloadReplyFile(prover.page));
   await expect(page.getByTestId("verdict")).toContainText(
     "their wallet cannot be checked here yet",
   );
 });
 
-test("12. with no wallet on the device the signer is told where to open the link", async ({
+test("12. with no wallet on the device the prover is told where to open the link", async ({
   browser,
   page,
 }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link);
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("reach")).toBeVisible();
+  const prover = await proverPage(browser, link);
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("reach")).toBeVisible();
 });
 
 test("13. pages load with no console errors, no inline script and strict headers", async ({
@@ -337,7 +337,7 @@ test("22. a request that runs out while the wallet is open is not sealed or sent
   const page = await (await browser.newContext()).newPage();
   await page.clock.install({ time: openedAt });
   await installTestWallet(page, { privateKeys: [KEY_A], signingDelayMs: WALLET_OPEN_MS });
-  await page.goto(request.signerLink);
+  await page.goto(request.proverLink);
   await page.getByTestId("continue").click();
   await expect(page.locator("html")).toHaveAttribute("data-wallet-signing", "pending");
   await page.clock.fastForward(WALLET_OPEN_MS + CLOCK_TOLERANCE_SECONDS * MILLISECONDS_PER_SECOND);

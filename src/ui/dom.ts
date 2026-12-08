@@ -92,7 +92,7 @@ export function redacted(): HTMLSpanElement {
 }
 
 /**
- * The same items as they exist on the signer's computer and as `name` receives them, with a bar
+ * The same items as they exist on the prover's computer and as `name` receives them, with a bar
  * over each one that is not sent. `inked` marks the bars for their draw-in animation.
  */
 export function disclosure(name: string, inked: boolean): HTMLTableElement {

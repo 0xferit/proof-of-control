@@ -50,11 +50,11 @@ export async function createRequest(page: Page, options: RequestOptions = {}): P
   await submitCreateForm(page, options);
   const shareText = (await page.getByTestId("share-text").textContent()) ?? "";
   const link = /Open: (\S+)/.exec(shareText)?.[1];
-  if (link === undefined) throw new Error("no signer link on the waiting page");
+  if (link === undefined) throw new Error("no prover link on the waiting page");
   return link;
 }
 
-export async function signerPage(
+export async function proverPage(
   browser: Browser,
   link: string,
   wallet?: TestWalletOptions,
@@ -69,7 +69,7 @@ export async function signerPage(
 
 export type ReplyFile = { name: string; buffer: Buffer };
 
-/** Waits for the signer page's handoff and downloads the reply file it offers. */
+/** Waits for the prover page's handoff and downloads the reply file it offers. */
 export async function downloadReplyFile(page: Page): Promise<ReplyFile> {
   const downloading = page.waitForEvent("download");
   await page.getByTestId("reply-file").click();
@@ -77,7 +77,7 @@ export async function downloadReplyFile(page: Page): Promise<ReplyFile> {
   return { name: download.suggestedFilename(), buffer: await readFile(await download.path()) };
 }
 
-/** Clicks Continue on the signer page and downloads the reply file of the handoff. */
+/** Clicks Continue on the prover page and downloads the reply file of the handoff. */
 export async function signAndDownload(page: Page): Promise<ReplyFile> {
   await page.getByTestId("continue").click();
   return downloadReplyFile(page);

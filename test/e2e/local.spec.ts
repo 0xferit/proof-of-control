@@ -10,7 +10,7 @@ import {
   chooseReplyFile,
   createRequest,
   downloadReplyFile,
-  signerPage,
+  proverPage,
   submitCreateForm,
   ZK_WAIT_MS,
 } from "../support/flows";
@@ -35,24 +35,24 @@ test("a local request is answered over the people's own channel and no page call
   browser,
   page,
 }) => {
-  const requesterCalls = relayRequests(page);
+  const verifierCalls = relayRequests(page);
   const link = await createRequest(page);
   await expect(page.getByTestId("share-text")).toContainText(APP_SHA256);
-  let signerCalls: string[] = [];
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] }, (opened) => {
-    signerCalls = relayRequests(opened);
+  let proverCalls: string[] = [];
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] }, (opened) => {
+    proverCalls = relayRequests(opened);
   });
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
-  const file = await downloadReplyFile(signer.page);
-  await expect(signer.page.getByTestId("receipt")).toContainText(
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
+  const file = await downloadReplyFile(prover.page);
+  await expect(prover.page.getByTestId("receipt")).toContainText(
     `file of ${file.buffer.length.toLocaleString("en")} bytes`,
   );
   await chooseReplyFile(page, file);
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
     timeout: ZK_WAIT_MS,
   });
-  expect([...requesterCalls, ...signerCalls]).toEqual([]);
+  expect([...verifierCalls, ...proverCalls]).toEqual([]);
 });
 
 const UNUSABLE_ABOUT_RESPONSES = [

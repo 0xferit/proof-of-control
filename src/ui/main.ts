@@ -1,9 +1,9 @@
 import { copy } from "./copy";
 import { el } from "./dom";
 import { showPage } from "./page";
-import { showCreatePage, showRequestPage } from "./requester";
+import { showProverPage } from "./prover";
 import { ROUTES } from "./routes";
-import { showSignerPage } from "./signer";
+import { showCreatePage, showRequestPage } from "./verifier";
 import "./style.css";
 
 const TRAILING_SLASHES = /\/+$/;
@@ -27,7 +27,7 @@ function route(root: HTMLElement): void {
       void showRequestPage(root);
       break;
     case ROUTES.sign:
-      void showSignerPage(root);
+      void showProverPage(root);
       break;
     default:
       showCreatePage(root);

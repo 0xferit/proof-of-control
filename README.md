@@ -12,7 +12,7 @@ There is no account. The reply is sealed so only you can read it; a small relay 
 
 ## What it proves, and what it does not
 
-It proves that someone with the private key of that wallet signed a text naming this site and this request. You learn the address and chain id, never the signature or the public key; the key stays private only until that wallet sends a transaction or gives a signature to another site. Phones and tablets are asked to open the link on a computer, since proving needs one. It does not prove who they are, that the person you are talking to is the owner, or that nobody else can use the wallet. Smart contract wallets cannot be checked yet: the signer is told so and can send you a note.
+It proves that someone with the private key of that wallet signed a text naming this site and this request. You learn the address and chain id, never the signature or the public key; the key stays private only until that wallet sends a transaction or gives a signature to another site. Phones and tablets are asked to open the link on a computer, since proving needs one. It does not prove who they are, that the person you are talking to is the owner, or that nobody else can use the wallet. Smart contract wallets cannot be checked yet: the prover is told so and can send you a note.
 
 ## Run it
 
@@ -31,9 +31,9 @@ npm run verify     # typecheck, lint, tests, build, browser tests, dependency ch
 For a request that no website, relay or Cloudflare can see, both people run the local app: one file that serves this same site on `http://127.0.0.1:38547` and never uses the relay. The request link and the reply file travel over whatever chat the two people already use. Desktop only.
 
 1. Install Node 22.18 or later and download `wallet-proof-local.mjs` from the [releases](https://github.com/0xferit/proof-of-control/releases).
-2. Check it: `shasum -a 256 wallet-proof-local.mjs` must match the release notes and, for a signer, the hash in the requester's message. Or rebuild it from the release's tag (`git checkout v<version>`, then `npm ci && npm run build`); that build gives the same file and hash.
+2. Check it: `shasum -a 256 wallet-proof-local.mjs` must match the release notes and, for the prover (the person asked to prove), the hash in the message from the verifier (the person asking). Or rebuild it from the release's tag (`git checkout v<version>`, then `npm ci && npm run build`); that build gives the same file and hash.
 3. Run the file with `node`, giving its path (the downloaded file, or the one the rebuild prints), and open the address it prints.
-4. The requester creates a link there and sends the message the page suggests. The signer opens the link in their own local app, signs, and sends back the reply file it gives them. The requester drops that file on their request page, which checks it and shows the result.
+4. The verifier creates a link there and sends the message the page suggests. The prover opens the link in their own local app, signs, and sends back the reply file it gives them. The verifier drops that file on their request page, which checks it and shows the result.
 
 ## Supply chain
 

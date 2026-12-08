@@ -190,7 +190,7 @@ export function showCreatePage(root: HTMLElement): void {
     const shown: Challenge = {
       createdAt: nowSeconds(),
       lifetime: controls.lifetime,
-      requesterKey: new Uint8Array(KEY_BYTES),
+      verifierKey: new Uint8Array(KEY_BYTES),
       requestId: new Uint8Array(REQUEST_ID_BYTES),
       expected: controls.wallet?.ok ? controls.wallet.value : null,
       name: controls.name.value,
@@ -253,7 +253,7 @@ export function showCreatePage(root: HTMLElement): void {
 
   showPage(
     root,
-    stages(copy.stages.requester, "send"),
+    stages(copy.stages.verifier, "send"),
     split(
       [
         el("h1", {}, copy.create.title),
@@ -521,7 +521,7 @@ function renderWaitingPage(
   const idHex = toHex(challenge.requestId);
   const privateCode = loadPrivateCode(idHex) ?? encodeLink({ type: "private", challenge, secret });
   const origin = location.origin;
-  const signerLink = `${origin}${withFragment(ROUTES.sign, encodeLink({ type: "challenge", challenge }))}`;
+  const proverLink = `${origin}${withFragment(ROUTES.sign, encodeLink({ type: "challenge", challenge }))}`;
   const privateLink = `${origin}${withFragment(ROUTES.request, privateCode)}`;
 
   const result = el("div", { "aria-live": "polite", "data-testid": "result" });
@@ -561,7 +561,7 @@ function renderWaitingPage(
     showReplied();
   };
 
-  const progress = el("div", {}, stages(copy.stages.requester, "reply"));
+  const progress = el("div", {}, stages(copy.stages.verifier, "reply"));
   const status = el(
     "p",
     { class: "status", "data-testid": "waiting-status" },
@@ -569,7 +569,7 @@ function renderWaitingPage(
   );
   const sharing = el("details", { class: "sharing", open: "open" });
   const showReplied = (): void => {
-    progress.replaceChildren(stages(copy.stages.requester, null));
+    progress.replaceChildren(stages(copy.stages.verifier, null));
     status.remove();
     sharing.removeAttribute("open");
   };
@@ -621,8 +621,8 @@ function renderWaitingPage(
 
   const shareText =
     mode.kind === "hosted"
-      ? copy.waiting.shareText(challenge.name, signerLink)
-      : copy.waiting.shareTextLocal(challenge.name, signerLink, LOCAL_APP_RELEASES, mode.sha256);
+      ? copy.waiting.shareText(challenge.name, proverLink)
+      : copy.waiting.shareTextLocal(challenge.name, proverLink, LOCAL_APP_RELEASES, mode.sha256);
   const fileBlock = [verifyingNote, checkerProblem, uncheckedNote, dropZone];
   const [fileFirst, fileLast] = mode.kind === "local" ? [fileBlock, []] : [[], fileBlock];
   const sharePart =
@@ -642,7 +642,7 @@ function renderWaitingPage(
       "div",
       { class: "actions" },
       sharePart,
-      copyButton(copy.waiting.copyLink, signerLink),
+      copyButton(copy.waiting.copyLink, proverLink),
       copyButton(copy.waiting.copyMessage, shareText),
     ),
   );

@@ -41,7 +41,7 @@ import {
   downloadReplyFile,
   dropReplyFile,
   NAME,
-  signerPage,
+  proverPage,
   WASM_REQUESTS,
   ZK_WAIT_MS,
 } from "../support/flows";
@@ -260,49 +260,49 @@ test("28. unknown paths, malformed mailbox ids and unsupported methods are refus
   ).toBe(RELAY_STATUS.methodNotAllowed);
 });
 
-test("23. a reply reaches the requester without a paste and the signer sees Done", async ({
+test("23. a reply reaches the verifier without a paste and the prover sees Done", async ({
   browser,
   page,
 }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
-  await expect(signer.page.getByTestId("reply-file")).toHaveCount(0);
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
+  await expect(prover.page.getByTestId("reply-file")).toHaveCount(0);
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "signed", { timeout: POLL_WAIT_MS });
   await expect(verdict.locator("svg.check")).toBeVisible();
 });
 
-test("24. a refused relay gives the signer a file, and dropping it on the waiting page shows the verdict", async ({
+test("24. a refused relay gives the prover a file, and dropping it on the waiting page shows the verdict", async ({
   browser,
   page,
 }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  await signer.page.route(`**${API_ROOT}/**`, (route) => route.abort());
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
-  await dropReplyFile(page, await downloadReplyFile(signer.page));
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+  await prover.page.route(`**${API_ROOT}/**`, (route) => route.abort());
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
+  await dropReplyFile(page, await downloadReplyFile(prover.page));
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
     timeout: ZK_WAIT_MS,
   });
 });
 
-test("24b. a signer who asks for a file uploads nothing, and the file gives the requester the verdict", async ({
+test("24b. a prover who asks for a file uploads nothing, and the file gives the verifier the verdict", async ({
   browser,
   page,
 }) => {
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
   const uploads: string[] = [];
-  signer.page.on("request", (sent) => {
+  prover.page.on("request", (sent) => {
     if (sent.method() === "POST") uploads.push(sent.url());
   });
-  await signer.page.getByTestId("file-only").check();
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
-  const file = await downloadReplyFile(signer.page);
+  await prover.page.getByTestId("file-only").check();
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
+  const file = await downloadReplyFile(prover.page);
   expect(uploads).toEqual([]);
   await expect(page.getByTestId("verdict")).toHaveCount(0);
   await chooseReplyFile(page, file);
@@ -315,7 +315,7 @@ test("24a. a full mailbox offers the file without retrying", async ({ browser, p
   const link = await createRequest(page);
   const code = extractCode(new URL(link).hash);
   const decoded = code === null ? null : decodeLink(code);
-  if (decoded === null || !decoded.ok) throw new Error("the signer link does not decode");
+  if (decoded === null || !decoded.ok) throw new Error("the prover link does not decode");
   const requestIdHex = toHex(decoded.value.challenge.requestId);
   for (let sent = 0; sent < MAILBOX_MAX_REPLIES; sent += 1) {
     const filler = await request.post(mailboxPath(requestIdHex), {
@@ -324,15 +324,15 @@ test("24a. a full mailbox offers the file without retrying", async ({ browser, p
     });
     expect(filler.status()).toBe(RELAY_STATUS.created);
   }
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
   let posts = 0;
-  signer.page.on("request", (sent) => {
+  prover.page.on("request", (sent) => {
     if (sent.method() === "POST" && new URL(sent.url()).pathname === mailboxPath(requestIdHex)) {
       posts += 1;
     }
   });
-  await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("reply-file")).toBeVisible({ timeout: ZK_WAIT_MS });
+  await prover.page.getByTestId("continue").click();
+  await expect(prover.page.getByTestId("reply-file")).toBeVisible({ timeout: ZK_WAIT_MS });
   expect(posts).toBe(1);
 });
 
@@ -349,8 +349,8 @@ test("29. when the relay's clock never answers, a proof it receives after the re
   );
   const link = `${RELAY_SITE.origin}${withFragment(ROUTES.sign, encodeLink({ type: "challenge", challenge }))}`;
   const page = await (await browser.newContext()).newPage();
-  const signersClock = new Date((createdAt + secondsPastExpiry) * MILLISECONDS_PER_SECOND);
-  await page.clock.install({ time: signersClock });
+  const proversClock = new Date((createdAt + secondsPastExpiry) * MILLISECONDS_PER_SECOND);
+  await page.clock.install({ time: proversClock });
   await page.route(`**${NOW_PATH}`, () => {});
   await installTestWallet(page, { privateKeys: [KEY_A] });
   await page.goto(link);
@@ -368,7 +368,7 @@ test("30. a version 1 reply on the relay shows as a reply that could not be chec
   const link = await createRequest(page);
   const code = extractCode(new URL(link).hash);
   const decoded = code === null ? null : decodeLink(code);
-  if (decoded === null || !decoded.ok) throw new Error("the signer link does not decode");
+  if (decoded === null || !decoded.ok) throw new Error("the prover link does not decode");
   const { challenge } = decoded.value;
   const versionOne = await sealBytes(challenge, new Uint8Array([VERSION_ONE, ...randomSealed()]));
   const posted = await request.post(mailboxPath(toHex(challenge.requestId)), {
@@ -395,8 +395,8 @@ test("31. the waiting page says it is checking while the checker loads", async (
     await route.continue();
   });
   const link = await createRequest(page);
-  const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
-  await signer.page.getByTestId("continue").click();
+  const prover = await proverPage(browser, link, { privateKeys: [KEY_A] });
+  await prover.page.getByTestId("continue").click();
   await expect(page.getByTestId("verifying")).toHaveText("Checking their reply.", {
     timeout: ZK_WAIT_MS,
   });
@@ -420,15 +420,15 @@ test("32. the how-it-works dialog opens, names the relay and closes", async ({ p
   await expect(how).toBeHidden();
 });
 
-test("33. a signer whose device clock is hours ahead still sees a fresh request as fresh", async ({
+test("33. a prover whose device clock is hours ahead still sees a fresh request as fresh", async ({
   browser,
   page,
 }) => {
   const link = await createRequest(page, { lifetime: "1" });
-  const signer = await (await browser.newContext()).newPage();
+  const prover = await (await browser.newContext()).newPage();
   const aheadMilliseconds = 3 * SECONDS_PER_HOUR * MILLISECONDS_PER_SECOND;
-  await signer.clock.install({ time: Date.now() + aheadMilliseconds });
-  await signer.goto(link);
-  await expect(signer.getByTestId("their-message")).toBeVisible();
-  await expect(signer.getByTestId("expired")).toHaveCount(0);
+  await prover.clock.install({ time: Date.now() + aheadMilliseconds });
+  await prover.goto(link);
+  await expect(prover.getByTestId("their-message")).toBeVisible();
+  await expect(prover.getByTestId("expired")).toHaveCount(0);
 });

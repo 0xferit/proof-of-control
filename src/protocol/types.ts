@@ -1,5 +1,5 @@
 import type { HEX_PREFIX } from "./hex";
-import type { LIFETIME_SECONDS, PROOF_NAMESPACE, SIGNER_NOTICE_REASONS } from "./policy";
+import type { LIFETIME_SECONDS, PROOF_NAMESPACE, PROVER_NOTICE_REASONS } from "./policy";
 
 /** An Ethereum address; the type checks only the `0x` prefix, and producers must emit EIP-55 form. */
 export type Address = `${typeof HEX_PREFIX}${string}`;
@@ -7,19 +7,19 @@ export type Address = `${typeof HEX_PREFIX}${string}`;
 /** Wire code for a request lifetime; the codes are the keys of `LIFETIME_SECONDS`. */
 export type LifetimeCode = keyof typeof LIFETIME_SECONDS;
 
-/** Everything the signer needs to rebuild the text and seal a reply to the requester. */
+/** Everything the prover needs to rebuild the text and seal a reply to the verifier. */
 export type Challenge = {
   createdAt: number;
   lifetime: LifetimeCode;
-  requesterKey: Uint8Array;
+  verifierKey: Uint8Array;
   requestId: Uint8Array;
   expected: Address | null;
   name: string;
   reason: string;
 };
 
-/** Why a signer sent a notice instead of a proof; see `SIGNER_NOTICE_REASONS`. */
-export type NoticeReason = (typeof SIGNER_NOTICE_REASONS)[number];
+/** Why a prover sent a notice instead of a proof; see `PROVER_NOTICE_REASONS`. */
+export type NoticeReason = (typeof PROVER_NOTICE_REASONS)[number];
 
 /** Decrypted content of a sealed reply. */
 export type Plaintext =
@@ -44,7 +44,7 @@ export type Link =
   | { type: "challenge"; challenge: Challenge }
   | { type: "private"; challenge: Challenge; secret: Uint8Array };
 
-/** What the requester's page concludes about one reply. */
+/** What the verifier's page concludes about one reply. */
 export type Verdict =
   | { kind: "signed"; address: Address }
   | { kind: "answered"; address: Address }

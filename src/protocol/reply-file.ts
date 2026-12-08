@@ -3,7 +3,7 @@ import { REPLY_MAX_BYTES } from "./policy";
 import { fail, ok, type Result } from "./result";
 import { INVALID_VERSION, REQUEST_ID_BYTES } from "./wire";
 
-/** The file a signer sends back when the relay cannot carry the reply. */
+/** The file a prover sends back themselves when the relay does not carry the reply. */
 export const REPLY_FILE_EXTENSION = ".wpa";
 
 const FILE_NAME_PREFIX = "wallet-proof-reply-";
