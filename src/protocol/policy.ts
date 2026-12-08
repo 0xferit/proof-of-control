@@ -31,7 +31,10 @@ export const MAILBOX_MAX_ANSWERS = 20;
 /** The only chain family a proof can name; it is the namespace of CAIP-2 chain ids. */
 export const PROOF_NAMESPACE = "eip155";
 
-export const ANSWER_MAX_BYTES = 1024;
+export const BYTES_PER_KIB = 1024;
+const ANSWER_MAX_KIB = 512;
+/** The largest sealed answer, sized for a zero-knowledge proof answer of about 292 KiB. */
+export const ANSWER_MAX_BYTES = ANSWER_MAX_KIB * BYTES_PER_KIB;
 
 const SECONDS_PER_MINUTE = 60;
 const FIRST_SLOWDOWN_MINUTES = 5;

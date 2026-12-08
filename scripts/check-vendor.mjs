@@ -2,10 +2,12 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BYTES_PER_KIB } from "../src/protocol/policy.ts";
 
 const VENDOR_DIRECTORY = fileURLToPath(new URL("../vendor/longfellow-zk/", import.meta.url));
 const UPSTREAM_FILE = "UPSTREAM";
-const GIT_OUTPUT_MAX_BYTES = 64 * 1024 * 1024;
+const GIT_OUTPUT_MAX_MIB = 64;
+const GIT_OUTPUT_MAX_BYTES = GIT_OUTPUT_MAX_MIB * BYTES_PER_KIB * BYTES_PER_KIB;
 
 /** @param {string} directory */
 function vendoredEntries(directory) {

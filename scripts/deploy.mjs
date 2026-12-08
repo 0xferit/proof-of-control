@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveConfig } from "vite";
-import { JSON_MEDIA_TYPE } from "../src/media-types.ts";
+import { JSON_MEDIA_TYPE, OCTET_STREAM_MEDIA_TYPE } from "../src/media-types.ts";
 import { API_ROOT, NOW_PATH } from "../src/relay/paths.ts";
 import { MAILBOX_BINDING } from "../src/worker/bindings.ts";
 import { HEADERS_FILE, parseHeaders } from "./headers.ts";
@@ -33,7 +33,7 @@ const CONTENT_TYPES = new Map([
   [".txt", "text/plain"],
   [".woff2", "font/woff2"],
 ]);
-const DEFAULT_CONTENT_TYPE = "application/octet-stream";
+const DEFAULT_CONTENT_TYPE = OCTET_STREAM_MEDIA_TYPE;
 
 /**
  * @typedef {{ path: string; hash: string; size: number; contentType: string; content: Buffer }} SiteFile

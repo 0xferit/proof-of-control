@@ -91,3 +91,10 @@ export function retentionDeadline(receivedAt: number): number {
 export function retentionCutoff(now: number): number {
   return now - RELAY_RETENTION_SECONDS;
 }
+
+const STORAGE_FULL_CODE = "SQLITE_FULL";
+
+/** Whether a storage error says the Durable Object's database has no room left. */
+export function isStorageFull(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(STORAGE_FULL_CODE);
+}

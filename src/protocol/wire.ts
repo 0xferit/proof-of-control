@@ -7,6 +7,7 @@ const RECOVERY_ID_BYTES = 1;
 export const SIGNATURE_BYTES = COMPACT_SIGNATURE_BYTES + RECOVERY_ID_BYTES;
 export const KEY_BYTES = 32;
 export const REQUEST_ID_BYTES = 16;
+export const SHA256_BYTES = 32;
 
 /** Version byte 0 is never written by any format, so a zero marks damaged input. */
 export const INVALID_VERSION = 0;

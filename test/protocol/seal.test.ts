@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ANSWER_MAX_BYTES,
+  BYTES_PER_KIB,
   openAnswer,
   type Plaintext,
   PROOF_NAMESPACE,
@@ -12,6 +13,7 @@ import { sealBytes } from "../../src/protocol/seal";
 import { KEY_A, newRequest } from "../support/fixtures";
 import { addressOfKey } from "../support/sign";
 
+const WASM_PROOF_BYTES = 292 * BYTES_PER_KIB;
 const BYTE_PATTERN_PERIOD = 251;
 const VERSION_ONE = 1;
 const CURRENT_VERSION = 2;
@@ -38,6 +40,13 @@ describe("sealed answers", () => {
       const sealed = await sealAnswer(challenge, plaintext);
       expect(await openAnswer(sealed, challenge, secret)).toEqual({ ok: true, value: plaintext });
     }
+  });
+
+  it("round-trips a version 2 proof answer with a 292 KiB proof", async () => {
+    const { challenge, secret } = newRequest();
+    const large = proofOfLength(WASM_PROOF_BYTES);
+    const sealed = await sealAnswer(challenge, large);
+    expect(await openAnswer(sealed, challenge, secret)).toEqual({ ok: true, value: large });
   });
 
   it("seals an answer of exactly ANSWER_MAX_BYTES and refuses one byte more", async () => {
