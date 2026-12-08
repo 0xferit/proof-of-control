@@ -237,9 +237,19 @@ export function showCreatePage(root: HTMLElement): void {
   });
 
   const otherDevice = el("details", { class: "other-device" });
-  const privateField = field(copy.create.privateLinkLabel, "private-link", "");
+  const privateField = field(
+    copy.create.privateLinkLabel,
+    "private-link",
+    copy.create.privateLinkWarning,
+  );
   otherDevice.append(
     el("summary", {}, copy.create.otherDevice),
+    el("p", {}, copy.create.otherDeviceWhy),
+    el(
+      "ol",
+      { class: "explain" },
+      ...copy.create.otherDeviceSteps.map((step) => el("li", {}, step)),
+    ),
     privateField.wrapper,
     button(copy.create.openPrivate, () => {
       const code = extractCode(privateField.input.value);
@@ -660,6 +670,7 @@ function renderWaitingPage(
           "details",
           { class: "save" },
           el("summary", {}, copy.waiting.keepHeading),
+          el("p", {}, copy.waiting.keepHint),
           copyButton(copy.waiting.savePrivate, privateLink),
           el("p", { class: "hint" }, copy.waiting.saveWarning),
         ),

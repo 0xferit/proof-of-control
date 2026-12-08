@@ -55,6 +55,9 @@ const addressProblems: Record<AddressProblem, string> = {
   "bad-length": MALFORMED_ADDRESS,
 };
 
+const COPY_PRIVATE_LINK = "Copy my private link";
+const PRIVATE_LINK_WARNING =
+  "Keep this link to yourself: anyone who has it can read the reply. Do not send it to the wallet owner.";
 const SIGNER_STAGES = { connect: "Connect", sign: "Sign", prepare: "Prepare", send: "Send" };
 type SignerStage = keyof typeof SIGNER_STAGES;
 
@@ -98,9 +101,16 @@ export const copy = {
     previewAddress: "(their wallet's address)",
     previewWaiting: "Fill in the form to see the text.",
     submit: "Create link",
-    otherDevice: "Made a request in another app or on another device? Open your private link.",
-    openPrivate: "Open",
+    otherDevice: "See a request you made on another device",
+    otherDeviceWhy:
+      "Only the device that made a request can read its reply by itself. To see the request here:",
+    otherDeviceSteps: [
+      `On the device where you made the request, open its page and press "${COPY_PRIVATE_LINK}".`,
+      "Paste that link below.",
+    ],
+    openPrivate: "Show my request",
     privateLinkLabel: "Your private link",
+    privateLinkWarning: PRIVATE_LINK_WARNING,
   },
 
   stages: {
@@ -128,7 +138,9 @@ export const copy = {
     watching: "Waiting for their reply. This page checks by itself, so keep it open.",
     watchingLocal: "Waiting for their reply file. Choose or drop it below when they send it.",
     sendAgain: "Send the link again",
-    keepHeading: "Keep this request for another device",
+    keepHeading: "See this request on another device",
+    keepHint:
+      "Copy your private link and open it on the other device. It carries what that device needs to read the reply.",
     verifying: "Checking their reply.",
     cannotVerify:
       "This browser could not load or run the checker for their reply. Open this page in an up-to-date desktop browser.",
@@ -138,10 +150,10 @@ export const copy = {
     share: "Share",
     copyLink: "Copy link",
     copyMessage: "Copy message",
-    savePrivate: "Save my private link",
-    saveWarning: "Anyone with this link can see the reply. Do not send it to the wallet owner.",
+    savePrivate: COPY_PRIVATE_LINK,
+    saveWarning: PRIVATE_LINK_WARNING,
     notSaved:
-      "This browser cannot keep your request. Save your private link now, or you will lose this page.",
+      "This browser cannot keep your request. Copy your private link now and keep it somewhere safe, or you will lose this page.",
     fileLabel: "If they send you a reply file, choose it or drop it here.",
     notFound: "We cannot find this request on this device. Open your private link.",
     unchecked: (count: number) =>
