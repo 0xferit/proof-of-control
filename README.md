@@ -4,7 +4,7 @@ Ask someone to prove they control a wallet. They sign a short text with their ow
 
 ## How it works
 
-1. **You** open the site, enter your name, why you are asking and, ideally, the wallet address you expect. You get a link and a QR code to send.
+1. **You** open the site, enter your name, why you are asking and, ideally, the wallet address you expect. You get a link to send.
 2. **They** open the link on a computer, press Continue and approve a signing request in their wallet. Their page proves the signature and sends you that proof instead of the signature; if that fails they get an answer file to send back.
 3. **You** see the answer arrive on your waiting page, or choose or drop the answer file if the relay was unreachable. The page checks the proof and says "Signed by the wallet you asked about" with the full address, or explains what went wrong. If you did not name a wallet, it shows the address they used, without a check mark, and offers a box to compare it with the one you expected.
 

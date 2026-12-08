@@ -109,7 +109,6 @@ export const copy = {
     share: "Share",
     copyLink: "Copy link",
     copyMessage: "Copy message",
-    qrCaption: "Or let them scan this with a phone camera.",
     savePrivate: "Save my private link",
     saveWarning: "Anyone with this link can see the answer. Do not send it to the wallet owner.",
     notSaved:
@@ -130,7 +129,7 @@ export const copy = {
   },
 
   link: {
-    damaged: "This link is damaged. Ask them to use the Share button or show you the QR code.",
+    damaged: "This link is damaged. Ask them to send it again with the Share or Copy link button.",
     openElsewhere: "Open this where you made the request, or open your private link first.",
     newerVersion: "This link was made with a newer version of this tool. Reload the page.",
     tooLong: "This link is too long to be one of ours.",

@@ -40,7 +40,6 @@ import { copy } from "./copy";
 import { addressBlock, button, checkIcon, copyButton, el, field, showPage } from "./dom";
 import { fetchLocalAbout } from "./local-app";
 import { watchMailbox } from "./mailbox-watch";
-import { encodeQr, qrSvg } from "./qr";
 import { fragmentOf, ROUTES, withFragment } from "./routes";
 import {
   loadPrivateCode,
@@ -581,7 +580,6 @@ function renderWaitingPage(
       : copy.waiting.shareTextLocal(challenge.name, signerLink, LOCAL_APP_RELEASES, mode.sha256);
   const fileBlock = [verifyingNote, checkerProblem, uncheckedNote, dropZone];
   const [fileFirst, fileLast] = mode.kind === "local" ? [fileBlock, []] : [[], fileBlock];
-  const qr = encodeQr(signerLink);
   const sharePart =
     typeof navigator.share === "function"
       ? button(copy.waiting.share, () => {
@@ -604,13 +602,6 @@ function renderWaitingPage(
       copyButton(copy.waiting.copyLink, signerLink),
       copyButton(copy.waiting.copyMessage, shareText),
     ),
-    qr.ok &&
-      el(
-        "div",
-        { class: "qr", "data-testid": "qr" },
-        qrSvg(qr.value),
-        el("p", { class: "hint" }, copy.waiting.qrCaption),
-      ),
     el(
       "div",
       { class: "save" },

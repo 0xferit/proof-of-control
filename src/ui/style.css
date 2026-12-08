@@ -242,15 +242,6 @@ button.chip {
   font-size: 0.95rem;
 }
 
-.qr {
-  margin: 1rem 0;
-}
-
-.qr svg {
-  width: 11rem;
-  height: 11rem;
-}
-
 .host {
   margin: 0 0 0.25rem;
   font:

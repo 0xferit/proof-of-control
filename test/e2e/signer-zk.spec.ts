@@ -129,7 +129,6 @@ test("the no-wallet page sends the signer to another browser on a computer, not 
   await expect(signer.page.getByTestId("reach")).toContainText(
     "open it in a browser on a computer",
   );
-  await expect(signer.page.locator(".qr")).toHaveCount(0);
 });
 
 test("a checker that runs out of memory verifying a relayed proof says so", async ({

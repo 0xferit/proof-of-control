@@ -79,7 +79,7 @@ async function craftedAnswerFile(
   };
 }
 
-test("1. the create page previews the wallet text and makes a link with a QR code", async ({
+test("1. the create page previews the wallet text and makes a link with no QR code", async ({
   page,
 }) => {
   await page.goto("/");
@@ -93,7 +93,7 @@ test("1. the create page previews the wallet text and makes a link with a QR cod
   await expect(page.getByTestId("share-text")).toContainText(
     `${NAME} asks you to prove you control a wallet`,
   );
-  await expect(page.getByTestId("qr").locator("svg")).toBeVisible();
+  await expect(page.locator("svg")).toHaveCount(0);
 });
 
 test("2. the signer page names the site, marks the name unchecked and shows the wallet", async ({
