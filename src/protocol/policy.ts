@@ -26,15 +26,15 @@ export const LIFETIME_SECONDS = {
 
 export const RELAY_RETENTION_SECONDS = RELAY_RETENTION_DAYS * SECONDS_PER_DAY;
 
-export const MAILBOX_MAX_ANSWERS = 20;
+export const MAILBOX_MAX_REPLIES = 20;
 
 /** The only chain family a proof can name; it is the namespace of CAIP-2 chain ids. */
 export const PROOF_NAMESPACE = "eip155";
 
 export const BYTES_PER_KIB = 1024;
-const ANSWER_MAX_KIB = 512;
-/** The largest sealed answer, sized for a zero-knowledge proof answer of about 292 KiB. */
-export const ANSWER_MAX_BYTES = ANSWER_MAX_KIB * BYTES_PER_KIB;
+const REPLY_MAX_KIB = 512;
+/** The largest sealed reply, sized for a zero-knowledge proof reply of about 292 KiB. */
+export const REPLY_MAX_BYTES = REPLY_MAX_KIB * BYTES_PER_KIB;
 
 const SECONDS_PER_MINUTE = 60;
 const FIRST_SLOWDOWN_MINUTES = 5;
@@ -56,7 +56,7 @@ export const POLL_SCHEDULE = [
   { afterSeconds: SECOND_SLOWDOWN_MINUTES * SECONDS_PER_MINUTE, everySeconds: 60 },
 ] as const;
 
-/** Pauses before each try of sending an answer to the relay; one entry per try. */
+/** Pauses before each try of sending a reply to the relay; one entry per try. */
 export const RELAY_RETRY_DELAYS_MS = [0, 400, 1200] as const;
 
 const MAX_BUNDLE_GZIP_KIB = 160;

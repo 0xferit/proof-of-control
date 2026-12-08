@@ -7,7 +7,7 @@ import {
   type LifetimeCode,
   MILLISECONDS_PER_SECOND,
   messageToSign,
-  openAnswer,
+  openReply,
   SIGNATURE_BYTES,
 } from "../../src/protocol";
 import { mailboxPath } from "../../src/relay/contract";
@@ -57,7 +57,7 @@ test("the intro shows the key privacy warning", async ({ browser }) => {
   await expect(signer.page.getByTestId("key-privacy")).toBeVisible();
 });
 
-test("when the module cannot load, the signer gets the error and a notice option and no answer carries a signature", async ({
+test("when the module cannot load, the signer gets the error and a notice option and no reply carries a signature", async ({
   browser,
 }) => {
   const { challenge, secret, link } = newRequest();
@@ -70,16 +70,16 @@ test("when the module cannot load, the signer gets the error and a notice option
   });
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("problem")).toContainText("could not prepare");
-  await expect(signer.page.getByTestId("answer-file")).toHaveCount(0);
+  await expect(signer.page.getByTestId("reply-file")).toHaveCount(0);
   expect(posted).toEqual([]);
   await signer.page.getByTestId("let-know").click();
   await expect(signer.page.getByTestId("done")).toBeVisible();
   expect(posted).toHaveLength(1);
-  const opened = await openAnswer(new Uint8Array(posted[0] ?? []), challenge, secret);
+  const opened = await openReply(new Uint8Array(posted[0] ?? []), challenge, secret);
   expect(opened.ok && opened.value.kind).toBe("notice");
 });
 
-test("the relayed answer carries a proof and not the signature", async ({ browser }) => {
+test("the relayed reply carries a proof and not the signature", async ({ browser }) => {
   const { challenge, secret, link } = newRequest();
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   const posting = signer.page.waitForRequest(
@@ -91,8 +91,8 @@ test("the relayed answer carries a proof and not the signature", async ({ browse
   );
   await signer.page.getByTestId("continue").click();
   const sealed = new Uint8Array((await posting).postDataBuffer() ?? []);
-  const opened = await openAnswer(sealed, challenge, secret);
-  if (!opened.ok || opened.value.kind !== "proof") throw new Error("the answer is not a proof");
+  const opened = await openReply(sealed, challenge, secret);
+  if (!opened.ok || opened.value.kind !== "proof") throw new Error("the reply is not a proof");
   const { address, chainId, proof } = opened.value;
   const text = messageToSign(challenge, { address, chainId }, RELAY_SITE);
   const signature = signPersonalMessage(KEY_A, text);

@@ -1,13 +1,12 @@
 import { OCTET_STREAM_MEDIA_TYPE } from "../media-types";
 import {
   type Address,
-  answerFileName,
   type Challenge,
   checkFreshness,
   compactSignature,
   compareAddresses,
   decodeLink,
-  encodeAnswerFile,
+  encodeReplyFile,
   expiresAt,
   extractCode,
   fromHex,
@@ -27,13 +26,14 @@ import {
   proofFreeOf,
   publicKeyOfSignature,
   recoverAddress,
+  replyFileName,
   SIGNATURE_BYTES,
-  sealAnswer,
+  sealReply,
   toHex,
   toPrefixedHex,
-  verifyAnswer,
+  verifyReply,
 } from "../protocol";
-import { postAnswer } from "../relay/client";
+import { postReply } from "../relay/client";
 import {
   discoverWallets,
   isPhoneOrTablet,
@@ -336,7 +336,7 @@ async function continueWithAccount(
     return;
   }
   if (isExpired(challenge, nowSeconds())) {
-    showProblem(session, copy.sign.lateAnswer, "other");
+    showProblem(session, copy.sign.lateReply, "other");
     return;
   }
   const proved = await proveSignature(session, text, signature, address);
@@ -358,9 +358,9 @@ async function continueWithAccount(
       return false;
     }
   };
-  const verdict = verifyAnswer(challenge, plaintext, session.site, nowSeconds(), verifyOrRefuse);
+  const verdict = verifyReply(challenge, plaintext, session.site, nowSeconds(), verifyOrRefuse);
   if (verdict.kind === "late") {
-    showProblem(session, copy.sign.lateAnswer, "other");
+    showProblem(session, copy.sign.lateReply, "other");
     return;
   }
   if (verdict.kind !== "signed" && verdict.kind !== "answered") {
@@ -464,15 +464,15 @@ function letKnowButton(session: Session, reason: NoticeReason): HTMLButtonElemen
 
 async function deliver(session: Session, plaintext: Plaintext): Promise<void> {
   const { challenge } = session;
-  const sealed = await sealAnswer(challenge, plaintext);
+  const sealed = await sealReply(challenge, plaintext);
   const sent = isLocalSite(session.site)
     ? undefined
-    : await postAnswer(toHex(challenge.requestId), sealed);
+    : await postReply(toHex(challenge.requestId), sealed);
   const disconnected = await revokeBestEffort(session);
   if (sent === undefined || !sent.ok) {
     const file = new File(
-      [encodeAnswerFile(challenge.requestId, sealed)],
-      answerFileName(challenge.requestId),
+      [encodeReplyFile(challenge.requestId, sealed)],
+      replyFileName(challenge.requestId),
       { type: OCTET_STREAM_MEDIA_TYPE },
     );
     showHandoff(session, file, plaintext.kind === "notice", disconnected);
@@ -598,7 +598,7 @@ function showHandoff(session: Session, file: File, isNote: boolean, disconnected
       "div",
       { class: "actions" },
       canShareFile &&
-        button(copy.sign.sendAnswer, () => {
+        button(copy.sign.sendReply, () => {
           void navigator.share(shared);
         }),
       el(
@@ -607,9 +607,9 @@ function showHandoff(session: Session, file: File, isNote: boolean, disconnected
           class: "button",
           href: URL.createObjectURL(file),
           download: file.name,
-          "data-testid": "answer-file",
+          "data-testid": "reply-file",
         },
-        copy.sign.downloadAnswer,
+        copy.sign.downloadReply,
       ),
     ),
     receipt(challenge.name, copy.sign.receiptFileHeading, isNote, file.size, false),

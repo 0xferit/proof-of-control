@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { OCTET_STREAM_MEDIA_TYPE } from "../../src/media-types";
 import {
-  ANSWER_MAX_BYTES,
   BYTES_PER_KIB,
   CLOCK_TOLERANCE_SECONDS,
   createChallenge,
@@ -11,10 +10,11 @@ import {
   extractCode,
   KEY_BYTES,
   LIFETIME_SECONDS,
-  MAILBOX_MAX_ANSWERS,
+  MAILBOX_MAX_REPLIES,
   MILLISECONDS_PER_SECOND,
   nowSeconds,
   READS_PER_MINUTE,
+  REPLY_MAX_BYTES,
   readToken,
   requestIdOfSecret,
   toHex,
@@ -23,21 +23,21 @@ import {
 import { sealBytes } from "../../src/protocol/seal";
 import {
   API_ROOT,
-  answerPath,
   CLIENT_ADDRESS_HEADER,
-  type GetAnswersResponse,
+  type GetRepliesResponse,
   mailboxPath,
   NOW_PATH,
-  type PostAnswerResponse,
+  type PostReplyResponse,
   READ_TOKEN_HEADER,
   RELAY_STATUS,
+  replyPath,
 } from "../../src/relay/contract";
 import { ROUTES, withFragment } from "../../src/ui/routes";
 import { KEY_A } from "../support/fixtures";
 import {
   createRequest,
-  downloadAnswerFile,
-  dropAnswerFile,
+  downloadReplyFile,
+  dropReplyFile,
   NAME,
   signerPage,
   WASM_REQUESTS,
@@ -48,7 +48,7 @@ import { RELAY_SITE } from "../support/site";
 import { installTestWallet } from "../support/test-wallet";
 
 const SEALED_SAMPLE_BYTES = 120;
-const LARGE_ANSWER_BYTES = 300 * BYTES_PER_KIB;
+const LARGE_REPLY_BYTES = 300 * BYTES_PER_KIB;
 const RANDOM_FILL_MAX_BYTES = 65_536;
 const OWN_ORIGIN = { Origin: RELAY_SITE.origin };
 const POLL_WAIT_MS = 20_000;
@@ -95,7 +95,7 @@ async function fetchSealed(
   mailbox: ReturnType<typeof newMailbox>,
   digest: string,
 ): Promise<Uint8Array> {
-  const response = await request.get(answerPath(mailbox.id, digest), {
+  const response = await request.get(replyPath(mailbox.id, digest), {
     headers: { [READ_TOKEN_HEADER]: mailbox.token },
   });
   expect(response.status()).toBe(RELAY_STATUS.ok);
@@ -106,15 +106,15 @@ function clientAt(index: number) {
   return { ...OWN_ORIGIN, [CLIENT_ADDRESS_HEADER]: `198.51.100.${index}` };
 }
 
-async function listAnswers(request: APIRequestContext, mailbox: ReturnType<typeof newMailbox>) {
+async function listReplies(request: APIRequestContext, mailbox: ReturnType<typeof newMailbox>) {
   const response = await request.get(mailbox.path, {
     headers: { [READ_TOKEN_HEADER]: mailbox.token },
   });
   expect(response.status()).toBe(RELAY_STATUS.ok);
-  return (await response.json()) as GetAnswersResponse;
+  return (await response.json()) as GetRepliesResponse;
 }
 
-test("25. a mailbox is read only with its token, and a write needs this site's Origin header and a valid answer", async ({
+test("25. a mailbox is read only with its token, and a write needs this site's Origin header and a valid reply", async ({
   request,
 }) => {
   const mailbox = newMailbox();
@@ -135,27 +135,27 @@ test("25. a mailbox is read only with its token, and a write needs this site's O
   expect((await postSealed(request, mailbox, new Uint8Array())).status()).toBe(
     RELAY_STATUS.badRequest,
   );
-  expect((await listAnswers(request, mailbox)).answers).toEqual([]);
+  expect((await listReplies(request, mailbox)).answers).toEqual([]);
 });
 
-test("25a. refuses an answer over the cap with 413", async ({ request }) => {
+test("25a. refuses a reply over the cap with 413", async ({ request }) => {
   const mailbox = newMailbox();
-  const oversized = await postSealed(request, mailbox, randomSealed(ANSWER_MAX_BYTES + 1));
+  const oversized = await postSealed(request, mailbox, randomSealed(REPLY_MAX_BYTES + 1));
   expect(oversized.status()).toBe(RELAY_STATUS.tooLarge);
-  expect((await listAnswers(request, mailbox)).answers).toEqual([]);
+  expect((await listReplies(request, mailbox)).answers).toEqual([]);
 });
 
-test("25b. lists metadata and serves one answer by digest", async ({ request }) => {
+test("25b. lists metadata and serves one reply by digest", async ({ request }) => {
   const mailbox = newMailbox();
   const sealed = randomSealed();
   const stored = await postSealed(request, mailbox, sealed);
   expect(stored.status()).toBe(RELAY_STATUS.created);
-  const { receivedAt } = (await stored.json()) as PostAnswerResponse;
-  const listed = await listAnswers(request, mailbox);
+  const { receivedAt } = (await stored.json()) as PostReplyResponse;
+  const listed = await listReplies(request, mailbox);
   expect(listed.answers).toEqual([{ digest: digestOf(sealed), size: sealed.length, receivedAt }]);
   expect(listed.now).toBeGreaterThanOrEqual(receivedAt);
   expect(await fetchSealed(request, mailbox, digestOf(sealed))).toEqual(sealed);
-  const unknown = await request.get(answerPath(mailbox.id, digestOf(randomSealed())), {
+  const unknown = await request.get(replyPath(mailbox.id, digestOf(randomSealed())), {
     headers: { [READ_TOKEN_HEADER]: mailbox.token },
   });
   expect(unknown.status()).toBe(RELAY_STATUS.notFound);
@@ -165,44 +165,44 @@ test("25c. refuses a fetch without the read token", async ({ request }) => {
   const mailbox = newMailbox();
   const sealed = randomSealed();
   await postSealed(request, mailbox, sealed);
-  const path = answerPath(mailbox.id, digestOf(sealed));
+  const path = replyPath(mailbox.id, digestOf(sealed));
   expect((await request.get(path)).status()).toBe(RELAY_STATUS.forbidden);
   const wrong = await request.get(path, { headers: { [READ_TOKEN_HEADER]: newMailbox().token } });
   expect(wrong.status()).toBe(RELAY_STATUS.forbidden);
 });
 
-test("25d. stores and returns a 300 KiB answer", async ({ request }) => {
+test("25d. stores and returns a 300 KiB reply", async ({ request }) => {
   const mailbox = newMailbox();
-  const sealed = randomSealed(LARGE_ANSWER_BYTES);
+  const sealed = randomSealed(LARGE_REPLY_BYTES);
   expect((await postSealed(request, mailbox, sealed)).status()).toBe(RELAY_STATUS.created);
   expect(await fetchSealed(request, mailbox, digestOf(sealed))).toEqual(sealed);
 });
 
-test("26. the same answer posted twice is listed once, and a full mailbox refuses more", async ({
+test("26. the same reply posted twice is listed once, and a full mailbox refuses more", async ({
   request,
 }) => {
   const mailbox = newMailbox();
   const first = randomSealed();
   const original = (await (
     await postSealed(request, mailbox, first, clientAt(1))
-  ).json()) as PostAnswerResponse;
+  ).json()) as PostReplyResponse;
   const repeated = await postSealed(request, mailbox, first, clientAt(1));
   expect(repeated.status()).toBe(RELAY_STATUS.created);
-  expect(((await repeated.json()) as PostAnswerResponse).receivedAt).toBe(original.receivedAt);
+  expect(((await repeated.json()) as PostReplyResponse).receivedAt).toBe(original.receivedAt);
 
-  for (let sent = 1; sent < MAILBOX_MAX_ANSWERS; sent += 1) {
-    const answer = await postSealed(request, mailbox, randomSealed(), clientAt(sent + 1));
-    expect(answer.status()).toBe(RELAY_STATUS.created);
+  for (let sent = 1; sent < MAILBOX_MAX_REPLIES; sent += 1) {
+    const reply = await postSealed(request, mailbox, randomSealed(), clientAt(sent + 1));
+    expect(reply.status()).toBe(RELAY_STATUS.created);
   }
   const overflow = await postSealed(
     request,
     mailbox,
     randomSealed(),
-    clientAt(MAILBOX_MAX_ANSWERS + 1),
+    clientAt(MAILBOX_MAX_REPLIES + 1),
   );
   expect(overflow.status()).toBe(RELAY_STATUS.conflict);
-  const listed = await listAnswers(request, mailbox);
-  expect(listed.answers).toHaveLength(MAILBOX_MAX_ANSWERS);
+  const listed = await listReplies(request, mailbox);
+  expect(listed.answers).toHaveLength(MAILBOX_MAX_REPLIES);
   expect(listed.answers[0]?.digest).toBe(digestOf(first));
 });
 
@@ -217,14 +217,14 @@ test("27. one address is limited per minute without limiting another", async ({ 
   expect(fromOtherAddress.status()).toBe(RELAY_STATUS.created);
 });
 
-test("27a. reads of answers by digest count against the per-address read limit", async ({
+test("27a. reads of replies by digest count against the per-address read limit", async ({
   request,
 }) => {
   const mailbox = newMailbox();
   const sealed = randomSealed();
   await postSealed(request, mailbox, sealed);
   const read = () =>
-    request.get(answerPath(mailbox.id, digestOf(sealed)), {
+    request.get(replyPath(mailbox.id, digestOf(sealed)), {
       headers: { [READ_TOKEN_HEADER]: mailbox.token, [CLIENT_ADDRESS_HEADER]: "198.51.100.1" },
     });
   for (let sent = 0; sent < READS_PER_MINUTE; sent += 1) {
@@ -248,17 +248,17 @@ test("28. unknown paths, malformed mailbox ids and unsupported methods are refus
   expect((await request.delete(mailbox.path, { headers: OWN_ORIGIN })).status()).toBe(
     RELAY_STATUS.methodNotAllowed,
   );
-  const notADigest = answerPath(mailbox.id, "not-a-digest");
+  const notADigest = replyPath(mailbox.id, "not-a-digest");
   const withToken = { headers: { [READ_TOKEN_HEADER]: mailbox.token } };
   expect((await request.get(notADigest, withToken)).status()).toBe(RELAY_STATUS.notFound);
   expect(
     (
-      await request.post(answerPath(mailbox.id, digestOf(randomSealed())), { headers: OWN_ORIGIN })
+      await request.post(replyPath(mailbox.id, digestOf(randomSealed())), { headers: OWN_ORIGIN })
     ).status(),
   ).toBe(RELAY_STATUS.methodNotAllowed);
 });
 
-test("23. an answer reaches the requester without a paste and the signer sees Done", async ({
+test("23. a reply reaches the requester without a paste and the signer sees Done", async ({
   browser,
   page,
 }) => {
@@ -266,7 +266,7 @@ test("23. an answer reaches the requester without a paste and the signer sees Do
   const signer = await signerPage(browser, link, { privateKeys: [KEY_A] });
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("done")).toBeVisible({ timeout: ZK_WAIT_MS });
-  await expect(signer.page.getByTestId("answer-file")).toHaveCount(0);
+  await expect(signer.page.getByTestId("reply-file")).toHaveCount(0);
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-kind", "signed", { timeout: POLL_WAIT_MS });
   await expect(verdict.locator("svg.check")).toBeVisible();
@@ -281,7 +281,7 @@ test("24. a refused relay gives the signer a file, and dropping it on the waitin
   await signer.page.route(`**${API_ROOT}/**`, (route) => route.abort());
   await signer.page.getByTestId("continue").click();
   await expect(signer.page.getByTestId("handoff")).toBeVisible({ timeout: ZK_WAIT_MS });
-  await dropAnswerFile(page, await downloadAnswerFile(signer.page));
+  await dropReplyFile(page, await downloadReplyFile(signer.page));
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-kind", "signed", {
     timeout: ZK_WAIT_MS,
   });
@@ -293,7 +293,7 @@ test("24a. a full mailbox offers the file without retrying", async ({ browser, p
   const decoded = code === null ? null : decodeLink(code);
   if (decoded === null || !decoded.ok) throw new Error("the signer link does not decode");
   const requestIdHex = toHex(decoded.value.challenge.requestId);
-  for (let sent = 0; sent < MAILBOX_MAX_ANSWERS; sent += 1) {
+  for (let sent = 0; sent < MAILBOX_MAX_REPLIES; sent += 1) {
     const filler = await request.post(mailboxPath(requestIdHex), {
       headers: { ...BINARY, ...clientAt(sent + 1) },
       data: Buffer.from(randomSealed()),
@@ -308,7 +308,7 @@ test("24a. a full mailbox offers the file without retrying", async ({ browser, p
     }
   });
   await signer.page.getByTestId("continue").click();
-  await expect(signer.page.getByTestId("answer-file")).toBeVisible({ timeout: ZK_WAIT_MS });
+  await expect(signer.page.getByTestId("reply-file")).toBeVisible({ timeout: ZK_WAIT_MS });
   expect(posts).toBe(1);
 });
 
@@ -336,7 +336,7 @@ test("29. a proof the relay receives after the request ran out is reported as to
   await expect(page.getByTestId("done")).toHaveCount(0);
 });
 
-test("30. a version 1 answer on the relay shows as an answer that could not be checked", async ({
+test("30. a version 1 reply on the relay shows as a reply that could not be checked", async ({
   page,
   request,
 }) => {

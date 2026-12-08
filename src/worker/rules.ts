@@ -82,12 +82,12 @@ export function takeToken(
     : { allowed: true, state: { ...current, used: current.used + 1 } };
 }
 
-/** Unix seconds at which an answer received at `receivedAt` is due for deletion. */
+/** Unix seconds at which a reply received at `receivedAt` is due for deletion. */
 export function retentionDeadline(receivedAt: number): number {
   return receivedAt + RELAY_RETENTION_SECONDS;
 }
 
-/** Answers received at or before this time are due for deletion at `now`. */
+/** Replies received at or before this time are due for deletion at `now`. */
 export function retentionCutoff(now: number): number {
   return now - RELAY_RETENTION_SECONDS;
 }

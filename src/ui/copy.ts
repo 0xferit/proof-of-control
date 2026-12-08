@@ -164,7 +164,7 @@ export const copy = {
     tooLong: "This link is too long to be one of ours.",
   },
 
-  answerFile: {
+  replyFile: {
     damaged: `This is not a ${APP_NAME} reply file, or it is damaged. Ask them to send it again.`,
     otherRequest: "This reply belongs to a different request.",
     newerVersion: "This reply file was made with a newer version of this tool. Reload the page.",
@@ -290,10 +290,10 @@ export const copy = {
     disconnected: "We disconnected this page from your wallet.",
     scamWarning:
       "Anyone who now asks you to sign something else or type your recovery phrase is a scammer.",
-    sendAnswer: "Send the file",
-    downloadAnswer: "Download the file",
+    sendReply: "Send the file",
+    downloadReply: "Download the file",
     disconnectManually: "You can disconnect this site in your wallet's settings.",
-    lateAnswer: "The request ran out while you were signing. Ask for a new link.",
+    lateReply: "The request ran out while you were signing. Ask for a new link.",
     preparingProof: "Preparing your proof of wallet control. This takes a few seconds.",
     proofFailed:
       "This browser could not prepare your proof. Try again in an up-to-date desktop browser, or let them know.",

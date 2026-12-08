@@ -7,7 +7,7 @@ export type Address = `${typeof HEX_PREFIX}${string}`;
 /** Wire code for a request lifetime; the codes are the keys of `LIFETIME_SECONDS`. */
 export type LifetimeCode = keyof typeof LIFETIME_SECONDS;
 
-/** Everything the signer needs to rebuild the text and seal an answer to the requester. */
+/** Everything the signer needs to rebuild the text and seal a reply to the requester. */
 export type Challenge = {
   createdAt: number;
   lifetime: LifetimeCode;
@@ -21,7 +21,7 @@ export type Challenge = {
 /** Why a signer sent a notice instead of a proof; see `SIGNER_NOTICE_REASONS`. */
 export type NoticeReason = (typeof SIGNER_NOTICE_REASONS)[number];
 
-/** Decrypted content of a sealed answer. */
+/** Decrypted content of a sealed reply. */
 export type Plaintext =
   | {
       kind: "proof";
@@ -44,7 +44,7 @@ export type Link =
   | { type: "challenge"; challenge: Challenge }
   | { type: "private"; challenge: Challenge; secret: Uint8Array };
 
-/** What the requester's page concludes about one answer. */
+/** What the requester's page concludes about one reply. */
 export type Verdict =
   | { kind: "signed"; address: Address }
   | { kind: "answered"; address: Address }

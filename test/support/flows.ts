@@ -23,7 +23,7 @@ export function lowMemoryBrowser(chromium: BrowserType): Promise<Browser> {
   return chromium.launch({ args: [`--js-flags=--wasm-max-mem-pages=${pages}`] });
 }
 
-/** How long a page may take to prove or verify an answer, sized for a slow CI runner. */
+/** How long a page may take to prove or verify a reply, sized for a slow CI runner. */
 export const ZK_WAIT_MS = 30_000;
 
 const ADDRESS_A = addressOfKey(KEY_A);
@@ -67,33 +67,33 @@ export async function signerPage(
   return { page, calls: () => installed?.calls() ?? [] };
 }
 
-export type AnswerFile = { name: string; buffer: Buffer };
+export type ReplyFile = { name: string; buffer: Buffer };
 
-/** Waits for the signer page's handoff and downloads the answer file it offers. */
-export async function downloadAnswerFile(page: Page): Promise<AnswerFile> {
+/** Waits for the signer page's handoff and downloads the reply file it offers. */
+export async function downloadReplyFile(page: Page): Promise<ReplyFile> {
   const downloading = page.waitForEvent("download");
-  await page.getByTestId("answer-file").click();
+  await page.getByTestId("reply-file").click();
   const download = await downloading;
   return { name: download.suggestedFilename(), buffer: await readFile(await download.path()) };
 }
 
-/** Clicks Continue on the signer page and downloads the answer file of the handoff. */
-export async function signAndDownload(page: Page): Promise<AnswerFile> {
+/** Clicks Continue on the signer page and downloads the reply file of the handoff. */
+export async function signAndDownload(page: Page): Promise<ReplyFile> {
   await page.getByTestId("continue").click();
-  return downloadAnswerFile(page);
+  return downloadReplyFile(page);
 }
 
-/** Gives the waiting page an answer file through its file picker. */
-export async function chooseAnswerFile(page: Page, file: AnswerFile): Promise<void> {
-  await page.getByTestId("answer-file-input").setInputFiles({
+/** Gives the waiting page a reply file through its file picker. */
+export async function chooseReplyFile(page: Page, file: ReplyFile): Promise<void> {
+  await page.getByTestId("reply-file-input").setInputFiles({
     name: file.name,
     mimeType: OCTET_STREAM_MEDIA_TYPE,
     buffer: file.buffer,
   });
 }
 
-/** Drops an answer file on the waiting page's drop zone, as a person dragging it there would. */
-export async function dropAnswerFile(page: Page, file: AnswerFile): Promise<void> {
+/** Drops a reply file on the waiting page's drop zone, as a person dragging it there would. */
+export async function dropReplyFile(page: Page, file: ReplyFile): Promise<void> {
   const transfer = await page.evaluateHandle(
     ({ name, bytes }) => {
       const data = new DataTransfer();

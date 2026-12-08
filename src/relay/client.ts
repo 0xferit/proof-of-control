@@ -3,20 +3,20 @@ import { toHex } from "../protocol/hex";
 import { MILLISECONDS_PER_SECOND, POLL_SCHEDULE, RELAY_RETRY_DELAYS_MS } from "../protocol/policy";
 import { fail, ok, type Result } from "../protocol/result";
 import {
-  answerPath,
-  type GetAnswersResponse,
-  type ListedAnswer,
+  type GetRepliesResponse,
+  type ListedReply,
   mailboxPath,
-  type PostAnswerResponse,
+  type PostReplyResponse,
   READ_TOKEN_HEADER,
+  replyPath,
   SERVER_ERROR_MIN_STATUS,
 } from "./contract";
 
-/** `unreachable`: no usable reply after the tries; `refused`: a reply the client cannot use, such as a client error, a host with no relay or a malformed success. */
+/** `unreachable`: no usable response after the tries; `refused`: a response the client cannot use, such as a client error, a host with no relay or a malformed success. */
 export type RelayProblem = "unreachable" | "refused";
 
-/** A sealed answer in a mailbox; `key` is the digest the relay listed it under. */
-export type RelayAnswer = { key: string; sealed: Uint8Array } & PostAnswerResponse;
+/** A sealed reply in a mailbox; `key` is the digest the relay listed it under. */
+export type RelayReply = { key: string; sealed: Uint8Array } & PostReplyResponse;
 
 const SINGLE_TRY = [0] as const;
 
@@ -56,21 +56,21 @@ async function sendWithRetries<T>(
   return fail("unreachable");
 }
 
-/** Puts a sealed answer into the request's mailbox; the reply says when the relay received it. */
-export async function postAnswer(
+/** Puts a sealed reply into the request's mailbox; the response says when the relay received it. */
+export async function postReply(
   requestIdHex: string,
   sealed: Uint8Array,
-): Promise<Result<PostAnswerResponse, RelayProblem>> {
-  const reply = await sendWithRetries(
+): Promise<Result<PostReplyResponse, RelayProblem>> {
+  const received = await sendWithRetries(
     mailboxPath(requestIdHex),
     { method: "POST", headers: { "Content-Type": OCTET_STREAM_MEDIA_TYPE }, body: sealed.slice() },
     RELAY_RETRY_DELAYS_MS,
     readJson,
   );
-  if (!reply.ok) {
-    return reply;
+  if (!received.ok) {
+    return received;
   }
-  const receivedAt = receivedAtOf(reply.value);
+  const receivedAt = receivedAtOf(received.value);
   return receivedAt === undefined ? fail("refused") : ok({ receivedAt });
 }
 
@@ -78,7 +78,7 @@ function receivedAtOf(value: unknown): number | undefined {
   return isRecord(value) && typeof value.receivedAt === "number" ? value.receivedAt : undefined;
 }
 
-function readListed(entry: unknown): ListedAnswer | null {
+function readListed(entry: unknown): ListedReply | null {
   const receivedAt = receivedAtOf(entry);
   return isRecord(entry) &&
     typeof entry.digest === "string" &&
@@ -89,41 +89,46 @@ function readListed(entry: unknown): ListedAnswer | null {
 }
 
 /**
- * Lists the answers in a mailbox, readable only with the request's read token, and fetches each
- * one whose digest is not in `known`. An answer whose fetch fails is left for the next call.
+ * Lists the replies in a mailbox, readable only with the request's read token, and fetches each
+ * one whose digest is not in `known`. A reply whose fetch fails is left for the next call.
  */
-export async function fetchAnswers(
+export async function fetchReplies(
   requestIdHex: string,
   token: Uint8Array,
   known: ReadonlySet<string>,
-): Promise<Result<RelayAnswer[], RelayProblem>> {
+): Promise<Result<RelayReply[], RelayProblem>> {
   const headers = { [READ_TOKEN_HEADER]: toHex(token) };
-  const reply = await sendWithRetries(mailboxPath(requestIdHex), { headers }, SINGLE_TRY, readJson);
-  if (!reply.ok) {
-    return reply;
+  const received = await sendWithRetries(
+    mailboxPath(requestIdHex),
+    { headers },
+    SINGLE_TRY,
+    readJson,
+  );
+  if (!received.ok) {
+    return received;
   }
-  const listed = isRecord(reply.value)
-    ? (reply.value as Partial<GetAnswersResponse>).answers
+  const listed = isRecord(received.value)
+    ? (received.value as Partial<GetRepliesResponse>).answers
     : undefined;
   if (!Array.isArray(listed)) {
     return fail("refused");
   }
   const fresh = listed
     .map(readListed)
-    .filter((entry): entry is ListedAnswer => entry !== null && !known.has(entry.digest));
-  const answers: RelayAnswer[] = [];
+    .filter((entry): entry is ListedReply => entry !== null && !known.has(entry.digest));
+  const replies: RelayReply[] = [];
   for (const { digest, receivedAt } of fresh) {
     const sealed = await sendWithRetries(
-      answerPath(requestIdHex, digest),
+      replyPath(requestIdHex, digest),
       { headers },
       SINGLE_TRY,
       readBytes,
     );
     if (sealed.ok) {
-      answers.push({ key: digest, sealed: sealed.value, receivedAt });
+      replies.push({ key: digest, sealed: sealed.value, receivedAt });
     }
   }
-  return ok(answers);
+  return ok(replies);
 }
 
 /** Seconds to wait before the next mailbox check, given how long the page has been waiting. */

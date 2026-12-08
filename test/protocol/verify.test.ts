@@ -11,7 +11,7 @@ import {
   type ProofVerifier,
   personalSignDigest,
   type Site,
-  verifyAnswer,
+  verifyReply,
 } from "../../src/protocol";
 import { KEY_A, KEY_B, newRequest, SITE } from "../support/fixtures";
 import { addressOfKey } from "../support/sign";
@@ -46,9 +46,9 @@ function proofFor(
 }
 
 const judge = (challenge: Challenge, plaintext: Plaintext, observedAt: number) =>
-  verifyAnswer(challenge, plaintext, SITE, observedAt, fakeVerifier);
+  verifyReply(challenge, plaintext, SITE, observedAt, fakeVerifier);
 
-describe("verifyAnswer", () => {
+describe("verifyReply", () => {
   it("signs off a proof from the named wallet", () => {
     const { challenge } = newRequest();
     expect(judge(challenge, proofFor(challenge, KEY_A), challenge.createdAt + 5)).toEqual({
@@ -93,7 +93,7 @@ describe("verifyAnswer", () => {
     });
   });
 
-  it("calls an answer unchecked when its proof fails", () => {
+  it("calls a reply unchecked when its proof fails", () => {
     const { challenge } = newRequest();
     const good = proofFor(challenge, KEY_A);
     if (good.kind !== "proof") throw new Error("expected a proof");
@@ -117,16 +117,10 @@ describe("verifyAnswer", () => {
     const good = proofFor(challenge, KEY_A);
     if (good.kind !== "proof") throw new Error("expected a proof");
     let asked = false;
-    const verdict = verifyAnswer(
-      challenge,
-      { ...good, address: "0xnot-hex" },
-      SITE,
-      CREATED,
-      () => {
-        asked = true;
-        return true;
-      },
-    );
+    const verdict = verifyReply(challenge, { ...good, address: "0xnot-hex" }, SITE, CREATED, () => {
+      asked = true;
+      return true;
+    });
     expect(verdict).toEqual({ kind: "unchecked" });
     expect(asked).toBe(false);
   });
@@ -136,7 +130,7 @@ describe("verifyAnswer", () => {
     const plaintext = proofFor(challenge, KEY_A);
     if (plaintext.kind !== "proof") throw new Error("expected a proof");
     const seen: Parameters<ProofVerifier>[0][] = [];
-    verifyAnswer(challenge, plaintext, SITE, CREATED, (input) => {
+    verifyReply(challenge, plaintext, SITE, CREATED, (input) => {
       seen.push(input);
       return true;
     });

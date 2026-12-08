@@ -11,12 +11,12 @@ export function isConclusive(verdict: Verdict): boolean {
 }
 
 /**
- * Judges one opened answer. The signed text is rebuilt from the requester's own challenge and
+ * Judges one opened reply. The signed text is rebuilt from the requester's own challenge and
  * this page's location plus the signer's claimed address and chain id; `verifyProof` must accept
  * a proof that the claimed address signed that text, so a proof of any other statement is
- * `unchecked`. `observedAt` is when the answer was observed, in Unix seconds: the relay's receipt time for a relayed answer, the time the requester gave the page an answer file.
+ * `unchecked`. `observedAt` is when the reply was observed, in Unix seconds: the relay's receipt time for a relayed reply, the time the requester gave the page a reply file.
  */
-export function verifyAnswer(
+export function verifyReply(
   challenge: Challenge,
   plaintext: Plaintext,
   site: Site,
