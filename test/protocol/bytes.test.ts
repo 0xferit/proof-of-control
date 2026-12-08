@@ -31,6 +31,17 @@ describe("proofFreeOf", () => {
     expect(proofFreeOf(new Uint8Array([...x, ...padding]), [publicKey])).toBeNull();
   });
 
+  it("withholds a proof holding a secret shorter than a scalar, which is searched for whole", () => {
+    const short = new Uint8Array([7, 8, 7]);
+    expect(proofFreeOf(new Uint8Array([...padding, ...short]), [short])).toBeNull();
+    const without = new Uint8Array([...padding, 7, 8]);
+    expect(proofFreeOf(without, [short])).toBe(without);
+  });
+
+  it("withholds every proof when a secret is empty", () => {
+    expect(proofFreeOf(padding, [new Uint8Array()])).toBeNull();
+  });
+
   it("returns a proof that holds only part of a scalar unchanged", () => {
     const partial = new Uint8Array([...padding, ...r.slice(1), ...padding]);
     expect(proofFreeOf(partial, [signature, publicKey])).toBe(partial);
