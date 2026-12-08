@@ -62,6 +62,20 @@ const PRIVATE_LINK_WARNING =
 const SIGNER_STAGES = { connect: "Connect", sign: "Sign", prepare: "Prepare", send: "Send" };
 type SignerStage = keyof typeof SIGNER_STAGES;
 
+const HOW_LANES = { requester: "Requester", signer: "Signer" };
+
+/**
+ * One step of the exchange: its heading and account for the list, and for the picture who does
+ * it (`by`), the lines beside its marker (`sketch`) and what it then sends to the other person.
+ */
+export type HowStep = {
+  name: string;
+  detail: string;
+  by: keyof typeof HOW_LANES;
+  sketch: string[];
+  sends?: { caption: string } | { through: string; note: string };
+};
+
 /** The wording of the pages. Wording is part of the design; see the design notes. */
 export const copy = {
   brand: APP_NAME,
@@ -126,33 +140,53 @@ export const copy = {
     open: "How it works",
     title: `How ${APP_NAME} works`,
     lead: "No account, no server that decides the result, and the wallet's keys never leave the wallet.",
-    steps: (local: boolean) => [
+    steps: (local: boolean): HowStep[] => [
       {
         name: "The request is a link",
-        detail: `The requester's browser makes a secret key for the request and keeps it. The link holds their name, their reason, the wallet they expect if they named one, and the matching public key, all after the ${FRAGMENT_MARKER} sign: the part of a link that browsers do not send to servers.`,
+        by: "requester",
+        sketch: ["makes a link, keeps a secret key"],
+        sends: { caption: "the link, over their own chat" },
+        detail: `The requester's browser makes a secret key for the request and keeps it. The link, which they send over their own chat, holds their name, their reason, the wallet they expect if they named one, and the matching public key, all after the ${FRAGMENT_MARKER} sign: the part of a link that browsers do not send to servers.`,
       },
       {
         name: "The wallet signs a short text",
+        by: "signer",
+        sketch: ["wallet signs a short text"],
         detail:
           "The text names this web app, the requester and when the request runs out. Signing it is not a transaction: it is free and cannot move money.",
       },
       {
         name: "The signature becomes a proof",
+        by: "signer",
+        sketch: ["signature becomes a proof", "signature and public key stay here"],
         detail:
           "The signer's browser turns the signature into a zero-knowledge proof: data showing that the wallet's key signed exactly that text, without holding the signature or the wallet's public key. The page checks the proof and searches it for both before letting it go.",
       },
       {
         name: "The proof travels encrypted",
-        detail: local
-          ? "The signer's browser encrypts the proof with the requester's public key and saves it as a file, which the signer sends over their own chat. The app uploads nothing."
-          : "The signer's browser encrypts the proof with the requester's public key and sends it to the relay, a small server the requester's page fetches it from; the signer can take a file instead and send it themselves. The relay cannot read it: it stores the encrypted bytes, a fingerprint of them and when they arrived, for a limited time, and counts requests per network address to limit abuse.",
+        by: "signer",
+        sketch: ["proof is encrypted"],
+        ...(local
+          ? {
+              detail:
+                "The signer's browser encrypts the proof with the requester's public key and saves it as a file, which the signer sends over their own chat. The app uploads nothing.",
+              sends: { through: "a file", note: "sent over their own chat" },
+            }
+          : {
+              detail:
+                "The signer's browser encrypts the proof with the requester's public key and sends it to the relay, a small server the requester's page fetches it from; the signer can take a file instead and send it themselves. The relay cannot read it: it stores the encrypted bytes, a fingerprint of them and when they arrived, for a limited time, and counts requests per network address to limit abuse.",
+              sends: { through: "relay", note: "cannot read it" },
+            }),
       },
       {
         name: "The requester's browser decides",
+        by: "requester",
+        sketch: ["decrypts it, checks the proof"],
         detail:
           "It decrypts the reply with the secret key it kept, rebuilds the text from its own copy of the request and checks the proof against it. The result is worked out on the requester's computer, not reported by a server.",
       },
     ],
+    lanes: HOW_LANES,
     limits: "What it cannot show: who the person is, or that nobody else also controls the wallet.",
     source: "Read the source code",
     close: "Close",

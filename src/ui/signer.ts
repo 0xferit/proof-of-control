@@ -50,12 +50,12 @@ import {
   copyButton,
   disclosure,
   el,
-  showPage,
   siteOfPage,
   split,
   stageNames,
   stages,
 } from "./dom";
+import { showPage } from "./page";
 import { formatWhen } from "./requester";
 
 const COINBASE_RDNS = "com.coinbase.wallet";

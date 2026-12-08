@@ -94,7 +94,7 @@ test("1. the create page previews the wallet text and makes a link with no QR co
   await expect(page.getByTestId("share-text")).toContainText(
     `${NAME} asks you to prove you control a wallet`,
   );
-  await expect(page.locator("svg")).toHaveCount(0);
+  await expect(page.locator("main > :not(dialog) svg")).toHaveCount(0);
 });
 
 test("2. the signer page names the site, marks the name unchecked and shows the wallet", async ({
